@@ -1,0 +1,7 @@
+{
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": { "source.organizeImports": "explicit", "source.fixAll": "explicit" },
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "[dart]": { "editor.rulers": [80] }
+}
