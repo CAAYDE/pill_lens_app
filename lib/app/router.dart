@@ -71,12 +71,14 @@ String? resolveRedirect({
   required String location,
   required bool startSeen,
   required bool hasInterruptedLogin,
+  required bool splashFinished,
 }) {
   if (status == SessionStatus.restoring) {
     return location == RoutePaths.splash ? null : RoutePaths.splash;
   }
   final authenticated = status == SessionStatus.authenticated;
   if (location == RoutePaths.splash) {
+    if (!splashFinished) return null;
     if (authenticated) return RoutePaths.home;
     return startSeen && !hasInterruptedLogin
         ? RoutePaths.home
@@ -91,6 +93,7 @@ String? resolveRedirect({
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
   ref.listen(sessionProvider, (_, _) => refresh.value++);
+  ref.listen(splashFinishedProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
@@ -103,6 +106,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         location: state.matchedLocation,
         startSeen: prefs.startSeen,
         hasInterruptedLogin: prefs.pendingSocialLogin != null,
+        splashFinished: ref.read(splashFinishedProvider),
       );
     },
     routes: [
@@ -114,7 +118,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: Routes.terms,
         path: RoutePaths.terms,
-        builder: (context, state) => const TermsPage(),
+        builder: (context, state) =>
+            TermsPage(initialTab: state.extra as TermsTab? ?? TermsTab.service),
       ),
       GoRoute(
         name: Routes.start,
@@ -139,7 +144,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: Routes.emailLogin,
         path: RoutePaths.emailLogin,
-        builder: (context, state) => const EmailLoginPage(),
+        builder: (context, state) =>
+            EmailLoginPage(initialEmail: state.extra as String?),
       ),
       GoRoute(
         name: Routes.passwordEmail,
