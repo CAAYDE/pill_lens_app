@@ -1,7 +1,11 @@
+import 'package:pilllens/core/network/api_error.dart';
 import 'package:pilllens/core/storage/token_storage.dart';
 import 'package:pilllens/features/auth/data/social_sign_in_client.dart';
 import 'package:pilllens/features/auth/domain/auth_models.dart';
 import 'package:pilllens/features/auth/domain/auth_repository.dart';
+
+ApiException apiError(ApiErrorCode code, [String message = '서버 문구']) =>
+    ApiException(code: code, message: message);
 
 class MemoryTokenStorage implements TokenStorage {
   MemoryTokenStorage({this.access, this.refresh});
@@ -42,11 +46,82 @@ class FakeSocialClient implements SocialSignInClient {
       signedOut.add(provider);
 }
 
-/// 소셜 로그인과 내 정보만 답한다. 다른 호출은 테스트에서 쓰지 않는다.
 class FakeAuthRepository implements AuthRepository {
-  SocialLoginResult socialResult = const SocialLoggedIn(
-    TokenPair(accessToken: 'a', refreshToken: 'r'),
+  static const _tokens = TokenPair(accessToken: 'a', refreshToken: 'r');
+  static const _sent = CodeSent(expiresInSeconds: 600);
+  static const _verified = VerifiedCode(
+    token: 'verified',
+    expiresInSeconds: 1800,
   );
+
+  SocialLoginResult socialResult = const SocialLoggedIn(_tokens);
+
+  /// 값을 넣으면 그 호출이 이 예외로 실패한다.
+  ApiException? sendCodeError;
+  ApiException? verifyError;
+  ApiException? signupError;
+  ApiException? loginError;
+  ApiException? resetError;
+
+  Map<String, String>? lastSignup;
+  Map<String, String>? lastReset;
+
+  Future<T> _answer<T>(ApiException? error, T value) async {
+    if (error != null) throw error;
+    return value;
+  }
+
+  @override
+  Future<CodeSent> sendSignupCode(String email) =>
+      _answer(sendCodeError, _sent);
+
+  @override
+  Future<VerifiedCode> verifySignupCode({
+    required String email,
+    required String code,
+  }) => _answer(verifyError, _verified);
+
+  @override
+  Future<TokenPair> signupWithEmail({
+    required String email,
+    required String password,
+    required String name,
+    required String emailVerificationToken,
+  }) {
+    lastSignup = {
+      'email': email,
+      'password': password,
+      'name': name,
+      'token': emailVerificationToken,
+    };
+    return _answer(signupError, _tokens);
+  }
+
+  @override
+  Future<TokenPair> loginWithEmail({
+    required String email,
+    required String password,
+  }) => _answer(loginError, _tokens);
+
+  @override
+  Future<CodeSent> sendPasswordResetCode(String email) =>
+      _answer(sendCodeError, _sent);
+
+  @override
+  Future<VerifiedCode> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  }) => _answer(verifyError, _verified);
+
+  @override
+  Future<TokenPair> resetPassword({
+    required String email,
+    required String newPassword,
+    required String resetToken,
+  }) {
+    lastReset = {'email': email, 'password': newPassword, 'token': resetToken};
+    return _answer(resetError, _tokens);
+  }
 
   @override
   Future<SocialLoginResult> loginWithSocial(
@@ -55,11 +130,14 @@ class FakeAuthRepository implements AuthRepository {
   ) async => socialResult;
 
   @override
-  Future<Me> fetchMe() async => const Me(id: 1, name: '김하늘');
+  Future<TokenPair> completeSocialSignup({
+    required String signupToken,
+    String? name,
+  }) async => _tokens;
 
   @override
   Future<void> logout(String refreshToken) async {}
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<Me> fetchMe() async => const Me(id: 1, name: '김하늘');
 }

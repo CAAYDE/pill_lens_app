@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
+import 'app_error_text.dart';
 
 /// Figma TextField 컴포넌트. 라벨은 입력창 위에 따로 둔다.
 ///
@@ -136,28 +137,7 @@ class _AppTextFieldState extends State<AppTextField> {
         ),
         if (hasError) ...[
           const SizedBox(height: AppSpacing.s8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 3),
-                child: Icon(
-                  Icons.error_outline,
-                  size: 16,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  error,
-                  style: textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          AppErrorText(error),
         ] else if (widget.helper != null) ...[
           const SizedBox(height: AppSpacing.s8),
           Text(
