@@ -12,6 +12,22 @@ import '../features/auth/domain/auth_repository.dart';
 import '../features/auth/presentation/session_controller.dart';
 import '../features/auth/presentation/social_sign_in_service.dart';
 
+/// 00-S의 「연구용 프로토타입」 안내가 읽히도록 화면이 뜬 뒤 유지하는 시간.
+final splashMinDurationProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 2),
+);
+
+final splashFinishedProvider = NotifierProvider<SplashFinished, bool>(
+  SplashFinished.new,
+);
+
+class SplashFinished extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void finish() => state = true;
+}
+
 /// main에서 값을 넣어 준다.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('main에서 override 해야 합니다'),

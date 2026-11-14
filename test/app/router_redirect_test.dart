@@ -7,14 +7,27 @@ String? redirect(
   String location, {
   bool startSeen = false,
   bool interrupted = false,
+  bool splashFinished = true,
 }) => resolveRedirect(
   status: status,
   location: location,
   startSeen: startSeen,
   hasInterruptedLogin: interrupted,
+  splashFinished: splashFinished,
 );
 
 void main() {
+  test('복원이 끝나도 스플래시 유지 시간 전에는 넘어가지 않는다', () {
+    expect(
+      redirect(
+        SessionStatus.authenticated,
+        RoutePaths.splash,
+        splashFinished: false,
+      ),
+      isNull,
+    );
+  });
+
   test('복원 중에는 스플래시에 머문다', () {
     expect(redirect(SessionStatus.restoring, RoutePaths.splash), isNull);
     expect(

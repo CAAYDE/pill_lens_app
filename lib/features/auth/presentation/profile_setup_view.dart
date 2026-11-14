@@ -4,6 +4,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/step_bar.dart';
 
 /// 04 소셜 가입과 04-b 이메일 가입이 같이 쓰는 프로필 설정 화면 본문.
 class ProfileSetupView extends StatefulWidget {
@@ -68,7 +69,7 @@ class _ProfileSetupViewState extends State<ProfileSetupView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: AppSpacing.s12),
-                      const _StepBar(filled: 2, total: 3),
+                      const StepBar(filled: 2, total: 3),
                       const SizedBox(height: AppSpacing.s24),
                       Text(
                         '알약렌즈에서 사용할\n프로필을 설정해 주세요',
@@ -137,34 +138,6 @@ class _ProfileSetupViewState extends State<ProfileSetupView> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StepBar extends StatelessWidget {
-  const _StepBar({required this.filled, required this.total});
-
-  final int filled;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      spacing: AppSpacing.s4,
-      children: [
-        for (var step = 0; step < total; step++)
-          Expanded(
-            child: Container(
-              height: 4,
-              decoration: BoxDecoration(
-                color: step < filled
-                    ? AppColors.primary
-                    : AppColors.primaryTint,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
