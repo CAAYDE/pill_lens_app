@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,10 +12,22 @@ import '../features/auth/presentation/password/password_new_page.dart';
 import '../features/auth/presentation/session_controller.dart';
 import '../features/auth/presentation/social_profile_page.dart';
 import '../features/auth/presentation/social_sign_in_service.dart';
+import '../features/catalog/presentation/drug_info_page.dart';
 import '../features/home/presentation/home_page.dart';
+import '../features/mypage/presentation/my_page.dart';
+import '../features/mypage/presentation/password_change_page.dart';
+import '../features/mypage/presentation/profile_edit_page.dart';
 import '../features/onboarding/presentation/splash_page.dart';
 import '../features/onboarding/presentation/start_page.dart';
 import '../features/onboarding/presentation/terms_page.dart';
+import '../features/prescription/presentation/drug_detail_page.dart';
+import '../features/prescription/presentation/easy_auth/easy_auth_identity_page.dart';
+import '../features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
+import '../features/prescription/presentation/easy_auth/easy_auth_start_pages.dart';
+import '../features/prescription/presentation/easy_auth/easy_auth_wait_page.dart';
+import '../features/prescription/presentation/prescription_detail_page.dart';
+import '../features/prescription/presentation/prescription_import_choice_page.dart';
+import '../features/records/presentation/records_page.dart';
 import 'providers.dart';
 
 /// 라우트 이름 = Figma V1.4.2 화면 번호.
@@ -31,7 +43,24 @@ abstract final class Routes {
   static const passwordCode = '02-F-1';
   static const passwordNew = '02-F-2';
   static const socialProfile = '04';
+  static const prescriptionImport = '05';
+  static const prescriptionAdd = '05-M';
+  static const easyAuthConsent = '05-A';
+  static const easyAuthApp = '06';
+  static const easyAuthIdentity = '06-A';
+  static const easyAuthWait = '07';
+  static const easyAuthFailed = '07-D';
+  static const importReview = '09';
+  static const importReviewDetail = '09-B';
+  static const shootingGuide = '10';
   static const home = '1';
+  static const records = '2';
+  static const prescriptionDetail = '1-2-C';
+  static const drugDetail = '1-2-A';
+  static const drugInfo = '1-1-3';
+  static const myPage = '3';
+  static const profileEdit = '3-1';
+  static const passwordChange = '3-1-1';
 }
 
 abstract final class RoutePaths {
@@ -46,7 +75,29 @@ abstract final class RoutePaths {
   static const passwordCode = '/password/code';
   static const passwordNew = '/password/new';
   static const socialProfile = '/signup/social';
+  static const prescriptionImport = '/prescriptions/import';
+  static const prescriptionAdd = '/prescriptions/add';
+  static const easyAuthConsent = '/prescriptions/easy-auth';
+  static const easyAuthApp = '/prescriptions/easy-auth/app';
+  static const easyAuthIdentity = '/prescriptions/easy-auth/identity';
+  static const easyAuthWait = '/prescriptions/easy-auth/wait';
+  static const easyAuthFailed = '/prescriptions/easy-auth/failed';
+  static const importReview = '/prescriptions/import/review';
+  static const importReviewDetail = '/prescriptions/import/review/:id';
+  static const shootingGuide = '/prescriptions/import/done';
+
+  /// `?tab=prescription`이면 처방 내역 탭을 연다.
+  static const records = '/records';
+  static const prescriptionDetail = '/prescriptions/:id';
+  static const drugDetail = '/prescriptions/:id/drugs/:index';
+  static const drugInfo = '/drugs/:itemSeq';
   static const home = '/home';
+  static const myPage = '/mypage';
+  static const profileEdit = '/mypage/profile';
+  static const passwordChange = '/mypage/password';
+
+  /// 로그인하지 않아도 볼 수 있는 화면. 나머지는 모두 로그인이 필요하다(11/9 회의).
+  static const public = {splash, terms, ...guestOnly, ...passwordReset};
 
   /// 로그인하면 더 볼 일이 없는 화면들.
   static const guestOnly = {
@@ -55,23 +106,29 @@ abstract final class RoutePaths {
     emailCode,
     emailName,
     emailLogin,
-    passwordEmail,
-    passwordCode,
-    passwordNew,
     socialProfile,
   };
+
+  /// 비밀번호 찾기(02-F). 로그인 화면에서도, 로그인한 채로 3-1-1에서도 들어온다.
+  static const passwordReset = {passwordEmail, passwordCode, passwordNew};
 }
 
-/// 로그인이나 가입이 끝난 뒤 가는 곳. 온보딩 구성이 정해지면 여기만 05로 바꾼다.
-const afterAuthLocation = RoutePaths.home;
+/// 로그인이나 가입이 끝난 뒤 가는 곳.
+/// 프로필 설정(04, 04-b)에서 방금 가입했으면 05 처방 내역 불러오기로, 로그인이면 1 홈으로 보낸다.
+String afterAuthLocation({required bool justSignedUp}) =>
+    justSignedUp ? RoutePaths.prescriptionImport : RoutePaths.home;
+
+/// 쌓인 화면을 [routeName] 화면이 맨 위에 올 때까지 닫는다. 없으면 첫 화면에서 멈춘다.
+void popUntilRoute(BuildContext context, String routeName) =>
+    Navigator.of(context)
+        .popUntil((route) => route.settings.name == routeName || route.isFirst);
 
 /// 이동 전에 검사해서 보낼 곳을 돌려준다. null이면 그대로 진행한다.
 String? resolveRedirect({
   required SessionStatus status,
   required String location,
-  required bool startSeen,
-  required bool hasInterruptedLogin,
   required bool splashFinished,
+  required bool justSignedUp,
 }) {
   if (status == SessionStatus.restoring) {
     return location == RoutePaths.splash ? null : RoutePaths.splash;
@@ -79,15 +136,14 @@ String? resolveRedirect({
   final authenticated = status == SessionStatus.authenticated;
   if (location == RoutePaths.splash) {
     if (!splashFinished) return null;
-    if (authenticated) return RoutePaths.home;
-    return startSeen && !hasInterruptedLogin
-        ? RoutePaths.home
-        : RoutePaths.start;
+    return authenticated ? RoutePaths.home : RoutePaths.start;
   }
-  if (authenticated && RoutePaths.guestOnly.contains(location)) {
-    return afterAuthLocation;
+  if (authenticated) {
+    return RoutePaths.guestOnly.contains(location)
+        ? afterAuthLocation(justSignedUp: justSignedUp)
+        : null;
   }
-  return null;
+  return RoutePaths.public.contains(location) ? null : RoutePaths.start;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -100,13 +156,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: RoutePaths.splash,
     refreshListenable: refresh,
     redirect: (context, state) {
-      final prefs = ref.read(appPrefsProvider);
       return resolveRedirect(
         status: ref.read(sessionProvider),
         location: state.matchedLocation,
-        startSeen: prefs.startSeen,
-        hasInterruptedLogin: prefs.pendingSocialLogin != null,
         splashFinished: ref.read(splashFinishedProvider),
+        justSignedUp: ref.read(sessionProvider.notifier).justSignedUp,
       );
     },
     routes: [
@@ -172,9 +226,104 @@ final routerProvider = Provider<GoRouter>((ref) {
             SocialProfilePage(args: state.extra! as SocialSignupArgs),
       ),
       GoRoute(
+        name: Routes.prescriptionImport,
+        path: RoutePaths.prescriptionImport,
+        builder: (context, state) => const PrescriptionImportChoicePage(),
+      ),
+      GoRoute(
+        name: Routes.prescriptionAdd,
+        path: RoutePaths.prescriptionAdd,
+        builder: (context, state) =>
+            const PrescriptionImportChoicePage(adding: true),
+      ),
+      GoRoute(
+        name: Routes.easyAuthConsent,
+        path: RoutePaths.easyAuthConsent,
+        builder: (context, state) => const EasyAuthConsentPage(),
+      ),
+      GoRoute(
+        name: Routes.easyAuthApp,
+        path: RoutePaths.easyAuthApp,
+        builder: (context, state) => const EasyAuthAppPage(),
+      ),
+      GoRoute(
+        name: Routes.easyAuthIdentity,
+        path: RoutePaths.easyAuthIdentity,
+        builder: (context, state) => const EasyAuthIdentityPage(),
+      ),
+      GoRoute(
+        name: Routes.easyAuthWait,
+        path: RoutePaths.easyAuthWait,
+        builder: (context, state) => const EasyAuthWaitPage(),
+      ),
+      GoRoute(
+        name: Routes.easyAuthFailed,
+        path: RoutePaths.easyAuthFailed,
+        builder: (context, state) => const EasyAuthFailedPage(),
+      ),
+      GoRoute(
+        name: Routes.importReview,
+        path: RoutePaths.importReview,
+        builder: (context, state) => const ImportReviewPage(),
+      ),
+      GoRoute(
+        name: Routes.importReviewDetail,
+        path: RoutePaths.importReviewDetail,
+        builder: (context, state) =>
+            ImportReviewDetailPage(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        name: Routes.shootingGuide,
+        path: RoutePaths.shootingGuide,
+        builder: (context, state) => const ShootingGuidePage(),
+      ),
+      // 위의 처방 경로들보다 뒤에 둬야 :id가 그 경로를 가로채지 않는다.
+      GoRoute(
+        name: Routes.prescriptionDetail,
+        path: RoutePaths.prescriptionDetail,
+        builder: (context, state) =>
+            PrescriptionDetailPage(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        name: Routes.drugDetail,
+        path: RoutePaths.drugDetail,
+        builder: (context, state) => DrugDetailPage(
+          prescriptionId: state.pathParameters['id']!,
+          index: int.tryParse(state.pathParameters['index']!) ?? -1,
+        ),
+      ),
+      GoRoute(
+        name: Routes.drugInfo,
+        path: RoutePaths.drugInfo,
+        builder: (context, state) =>
+            DrugInfoPage(itemSeq: state.pathParameters['itemSeq']!),
+      ),
+      GoRoute(
+        name: Routes.records,
+        path: RoutePaths.records,
+        builder: (context, state) => RecordsPage(
+          initialTab: RecordsTab.fromQuery(state.uri.queryParameters['tab']),
+        ),
+      ),
+      GoRoute(
         name: Routes.home,
         path: RoutePaths.home,
         builder: (context, state) => const HomePage(),
+      ),
+      GoRoute(
+        name: Routes.myPage,
+        path: RoutePaths.myPage,
+        builder: (context, state) => const MyPage(),
+      ),
+      GoRoute(
+        name: Routes.profileEdit,
+        path: RoutePaths.profileEdit,
+        builder: (context, state) => const ProfileEditPage(),
+      ),
+      GoRoute(
+        name: Routes.passwordChange,
+        path: RoutePaths.passwordChange,
+        builder: (context, state) => const PasswordChangePage(),
       ),
     ],
   );

@@ -58,7 +58,7 @@ void main() {
     expect(setup.status, SessionStatus.authenticated);
   });
 
-  test('토큰이 없으면 둘러보기 상태로 복원한다', () async {
+  test('토큰이 없으면 로그인 안 된 상태로 복원한다', () async {
     final setup = await _setup();
     expect(setup.status, SessionStatus.guest);
   });
@@ -72,7 +72,6 @@ void main() {
     expect(setup.status, SessionStatus.authenticated);
     expect(setup.storage.refresh, 'r');
     expect(setup.prefs.lastLoginMethod, LoginMethod.kakao);
-    expect(setup.prefs.startSeen, isTrue);
     expect(setup.prefs.pendingSocialLogin, isNull);
   });
 

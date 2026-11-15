@@ -9,6 +9,7 @@ import 'package:pilllens/features/auth/presentation/email/email_login_page.dart'
 import 'package:pilllens/features/auth/presentation/profile_setup_view.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
 import 'package:pilllens/features/onboarding/presentation/start_page.dart';
+import 'package:pilllens/features/prescription/presentation/prescription_import_choice_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
@@ -78,24 +79,19 @@ void main() {
     expect(find.byType(StartPage), findsOneWidget);
   });
 
-  testWidgets('토큰이 있으면 홈으로 가서 이름을 보여 준다', (tester) async {
+  testWidgets('토큰이 있으면 홈으로 간다', (tester) async {
     await _pumpApp(tester, refresh: 'r');
     expect(find.byType(HomePage), findsOneWidget);
-    expect(find.text('김하늘 로그인됨'), findsOneWidget);
   });
 
-  testWidgets('가입 없이 둘러보기를 누르면 홈으로 간다', (tester) async {
+  testWidgets('시작 화면에 둘러보기가 없고 약관 동의 안내가 있다 (01)', (tester) async {
     await _pumpApp(tester);
-    await _tapText(tester, '가입 없이 둘러보기');
-    expect(find.byType(HomePage), findsOneWidget);
-    expect(find.text('둘러보는 중'), findsOneWidget);
+    expect(find.text('가입 없이 둘러보기'), findsNothing);
+    expect(find.textContaining('동의한 것으로 봐요'), findsOneWidget);
   });
 
   testWidgets('로그인 중 앱이 정리됐으면 시작 화면에 다시 시도 안내가 뜬다 (01-b)', (tester) async {
-    await _pumpApp(
-      tester,
-      prefs: {'startSeen': true, 'pendingSocialLogin': 'kakao'},
-    );
+    await _pumpApp(tester, prefs: {'pendingSocialLogin': 'kakao'});
     expect(find.byType(StartPage), findsOneWidget);
     expect(find.text('로그인을 마치지 못했어요'), findsOneWidget);
     expect(find.text('다시 시도'), findsOneWidget);
@@ -139,7 +135,7 @@ void main() {
   });
 
   group('이메일 가입', () {
-    testWidgets('입력, 인증번호, 이름을 거쳐 가입하면 홈으로 간다', (tester) async {
+    testWidgets('입력, 인증번호, 이름을 거쳐 가입하면 05를 지나 홈으로 간다', (tester) async {
       final repository = await _pumpApp(tester);
 
       await _openEmailSignup(tester);
@@ -157,13 +153,18 @@ void main() {
       await _tapText(tester, '저장하고 서비스 연동하기');
       await tester.pumpAndSettle();
 
-      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.byType(PrescriptionImportChoicePage), findsOneWidget);
       expect(repository.lastSignup, {
         'email': 'haneul@email.com',
         'password': _password,
         'name': '하늘',
         'token': 'verified',
       });
+
+      await _tapText(tester, '아무것도 없어요');
+      await _tapText(tester, '다음');
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
     });
 
     testWidgets('형식이 틀리면 서버에 보내지 않고 알려 준다', (tester) async {

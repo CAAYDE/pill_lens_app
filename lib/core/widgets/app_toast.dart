@@ -8,8 +8,21 @@ void showAppToast(
   String message, {
   String? actionLabel,
   VoidCallback? onAction,
+}) => showAppToastOn(
+  ScaffoldMessenger.of(context),
+  message,
+  actionLabel: actionLabel,
+  onAction: onAction,
+);
+
+/// 화면이 바뀐 뒤에 띄울 때 쓴다. 이동 전에 ScaffoldMessenger.of(context)를 받아 둔다.
+void showAppToastOn(
+  ScaffoldMessengerState messenger,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
-  ScaffoldMessenger.of(context)
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(

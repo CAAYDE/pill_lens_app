@@ -142,4 +142,25 @@ class ApiAuthRepository implements AuthRepository {
   @override
   Future<Me> fetchMe() =>
       _client.get('/api/users/me', decode: (data) => Me.fromJson(_map(data)));
+
+  @override
+  Future<void> updateName(String name) => _client.patch<void>(
+    '/api/users/me',
+    body: {'name': name},
+    decode: (_) {},
+  );
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _client.put<void>(
+    '/api/users/me/password',
+    body: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    decode: (_) {},
+  );
+
+  @override
+  Future<void> withdraw() =>
+      _client.delete<void>('/api/users/me', decode: (_) {});
 }

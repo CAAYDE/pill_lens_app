@@ -1,4 +1,5 @@
 import 'package:pilllens/core/network/api_error.dart';
+import 'package:pilllens/core/storage/app_prefs.dart';
 import 'package:pilllens/core/storage/token_storage.dart';
 import 'package:pilllens/features/auth/data/social_sign_in_client.dart';
 import 'package:pilllens/features/auth/domain/auth_models.dart';
@@ -41,9 +42,14 @@ class FakeSocialClient implements SocialSignInClient {
   @override
   Future<String> signIn(SocialProvider provider) => onSignIn(provider);
 
+  final unlinked = <SocialProvider>[];
+
   @override
   Future<void> signOut(SocialProvider provider) async =>
       signedOut.add(provider);
+
+  @override
+  Future<void> unlink(SocialProvider provider) async => unlinked.add(provider);
 }
 
 class FakeAuthRepository implements AuthRepository {
@@ -62,6 +68,13 @@ class FakeAuthRepository implements AuthRepository {
   ApiException? signupError;
   ApiException? loginError;
   ApiException? resetError;
+  ApiException? updateNameError;
+  ApiException? changePasswordError;
+  ApiException? withdrawError;
+
+  Me me = const Me(id: 1, name: '김하늘', loginMethods: [LoginMethod.email]);
+  Map<String, String>? lastPasswordChange;
+  bool withdrawn = false;
 
   Map<String, String>? lastSignup;
   Map<String, String>? lastReset;
@@ -139,5 +152,26 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> logout(String refreshToken) async {}
 
   @override
-  Future<Me> fetchMe() async => const Me(id: 1, name: '김하늘');
+  Future<Me> fetchMe() async => me;
+
+  @override
+  Future<void> updateName(String name) async {
+    if (updateNameError != null) throw updateNameError!;
+    me = Me(id: me.id, name: name, loginMethods: me.loginMethods);
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (changePasswordError != null) throw changePasswordError!;
+    lastPasswordChange = {'current': currentPassword, 'new': newPassword};
+  }
+
+  @override
+  Future<void> withdraw() async {
+    if (withdrawError != null) throw withdrawError!;
+    withdrawn = true;
+  }
 }

@@ -1,4 +1,6 @@
 // 화면 02-F-2 새 비밀번호 설정
+// 성공하면 서버가 새 토큰을 준다. 로그인 화면에서 왔으면 1 홈으로,
+// 로그인한 채로 3-1-1에서 왔으면 로그인을 유지한 채 3-1 프로필 수정으로 돌아간다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,6 +34,10 @@ class _PasswordNewPageState extends ConsumerState<PasswordNewPage> {
   String? _confirmError;
   bool _busy = false;
 
+  /// 로그인한 채로 3-1-1 비밀번호 수정에서 들어왔는지.
+  late final bool _fromMyPage =
+      ref.read(sessionProvider) == SessionStatus.authenticated;
+
   @override
   void dispose() {
     _password.dispose();
@@ -51,6 +57,8 @@ class _PasswordNewPageState extends ConsumerState<PasswordNewPage> {
 
     setState(() => _busy = true);
     final draft = ref.read(passwordResetDraftProvider);
+    // 화면이 닫힌 뒤에 토스트를 띄울 곳을 미리 받아 둔다.
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final tokens = await ref
           .read(authRepositoryProvider)
@@ -59,22 +67,34 @@ class _PasswordNewPageState extends ConsumerState<PasswordNewPage> {
             newPassword: password,
             resetToken: draft.verificationToken,
           );
-      if (mounted) showAppToast(context, '비밀번호를 바꿨어요');
       await ref
           .read(sessionProvider.notifier)
           .establish(tokens, LoginMethod.email);
+      showAppToastOn(messenger, '비밀번호를 바꿨어요');
+      if (!mounted) return;
+      if (_fromMyPage) {
+        ref.invalidate(meProvider);
+        popUntilRoute(context, Routes.profileEdit);
+      } else {
+        context.goNamed(Routes.home);
+      }
     } on ApiException catch (exception) {
       if (!mounted) return;
       showAppToast(context, exception.message);
       // 검증 토큰이 만료되면 이메일 입력부터 다시 해야 한다.
       if (exception.code == ApiErrorCode.emailVerificationInvalid ||
           exception.code == ApiErrorCode.authEmailNotFound) {
-        context.goNamed(Routes.emailLogin);
+        _backToStart();
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// 로그인 화면이나 3-1-1 비밀번호 수정으로 돌아간다.
+  void _backToStart() => _fromMyPage
+      ? popUntilRoute(context, Routes.passwordChange)
+      : context.goNamed(Routes.emailLogin);
 
   @override
   Widget build(BuildContext context) {
@@ -120,11 +140,15 @@ class _PasswordNewPageState extends ConsumerState<PasswordNewPage> {
           ),
           const SizedBox(height: AppSpacing.s8),
           AuthLink(
-            label: '로그인으로 돌아가기',
-            onPressed: () => context.goNamed(Routes.emailLogin),
+            label: _fromMyPage ? '비밀번호 수정으로 돌아가기' : '로그인으로 돌아가기',
+            onPressed: _backToStart,
           ),
           const SizedBox(height: AppSpacing.s16),
-          const AuthNote('바꾸면 바로 로그인돼요. 다른 기기에서는 로그아웃돼요.'),
+          AuthNote(
+            _fromMyPage
+                ? '바꾸면 이 기기는 로그인이 유지되고 다른 기기에서는 로그아웃돼요.'
+                : '바꾸면 바로 로그인돼요. 다른 기기에서는 로그아웃돼요.',
+          ),
         ],
       ),
     );
