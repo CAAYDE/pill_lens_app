@@ -40,11 +40,20 @@ class SessionController extends Notifier<SessionStatus> {
     }
   }
 
-  /// 로그인이나 가입이 끝나 토큰을 받았을 때 부른다. 라우터가 홈으로 보낸다.
-  Future<void> establish(TokenPair tokens, LoginMethod method) async {
+  /// 이번에 받은 토큰이 가입으로 받은 것인지. 라우터가 05로 보낼지 정할 때 본다.
+  bool get justSignedUp => _justSignedUp;
+  bool _justSignedUp = false;
+
+  /// 로그인이나 가입이 끝나 토큰을 받았을 때 부른다. 갈 곳은 라우터가 정한다.
+  /// 가입을 마친 화면(04, 04-b)은 [signedUp]을 true로 준다.
+  Future<void> establish(
+    TokenPair tokens,
+    LoginMethod method, {
+    bool signedUp = false,
+  }) async {
+    _justSignedUp = signedUp;
     await _tokens.save(tokens);
     await _prefs.setLastLoginMethod(method);
-    await _prefs.markStartSeen();
     state = SessionStatus.authenticated;
   }
 
@@ -60,6 +69,23 @@ class SessionController extends Notifier<SessionStatus> {
     final provider = SocialProvider.fromLoginMethod(_prefs.lastLoginMethod);
     if (provider != null) {
       await ref.read(socialSignInClientProvider).signOut(provider);
+    }
+    await _tokens.clear();
+    state = SessionStatus.guest;
+  }
+
+  /// 비밀번호를 바꾸면 서버가 모든 기기를 로그아웃시킨다. 기기의 토큰을 지우고 01 시작으로 보낸다.
+  Future<void> clearLocalSession() async {
+    await _tokens.clear();
+    state = SessionStatus.guest;
+  }
+
+  /// 3-3 회원 탈퇴. 서버 호출이 실패하면 ApiException을 그대로 던지고 로그인은 유지한다.
+  Future<void> withdraw() async {
+    await ref.read(authRepositoryProvider).withdraw();
+    final provider = SocialProvider.fromLoginMethod(_prefs.lastLoginMethod);
+    if (provider != null) {
+      await ref.read(socialSignInClientProvider).unlink(provider);
     }
     await _tokens.clear();
     state = SessionStatus.guest;

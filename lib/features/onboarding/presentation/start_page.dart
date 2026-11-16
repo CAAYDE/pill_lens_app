@@ -20,11 +20,6 @@ const _naverBorder = Color(0xFFC9CED5);
 class StartPage extends ConsumerWidget {
   const StartPage({super.key});
 
-  Future<void> _browse(BuildContext context, WidgetRef ref) async {
-    await ref.read(appPrefsProvider).markStartSeen();
-    if (context.mounted) context.goNamed(Routes.home);
-  }
-
   void _openTerms(BuildContext context, TermsTab tab) =>
       context.pushNamed(Routes.terms, extra: tab);
 
@@ -69,7 +64,7 @@ class StartPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.s12),
                 Text(
-                  '확인한 약은 기록으로 차곡차곡\n확실하지 않은 약은 짐작하지 않고\n모른다고 말씀드려요.',
+                  '확인한 약은 기록으로 차곡차곡.\n확실하지 않은 약은 짐작하지 않고\n모른다고 말씀드려요.',
                   style: muted,
                 ),
                 const SizedBox(height: AppSpacing.s40),
@@ -123,23 +118,13 @@ class StartPage extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: muted,
                 ),
-                const SizedBox(height: AppSpacing.s8),
-                TextButton(
-                  onPressed: () => _browse(context, ref),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    textStyle: textTheme.labelMedium?.copyWith(
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                  child: const Text('가입 없이 둘러보기'),
-                ),
+                const SizedBox(height: AppSpacing.s24),
+                // 가입하면 약관에 동의한 것으로 기록한다(11/9 회의, 백엔드 #66).
                 Text(
-                  '알약 촬영, 식별, 약 정보 확인은 가입 없이 돼요. 기록은 남지 않아요.',
+                  '시작하면 이용약관과 개인정보 처리방침에\n동의한 것으로 봐요.',
                   textAlign: TextAlign.center,
                   style: muted,
                 ),
-                const SizedBox(height: AppSpacing.s8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   spacing: AppSpacing.s24,

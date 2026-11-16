@@ -64,11 +64,35 @@ class SocialSignupRequired extends SocialLoginResult {
 }
 
 class Me {
-  const Me({required this.id, required this.name});
+  const Me({
+    required this.id,
+    required this.name,
+    this.loginMethods = const [],
+  });
 
-  factory Me.fromJson(Map<String, dynamic> json) =>
-      Me(id: json['id'] as int, name: json['name'] as String);
+  factory Me.fromJson(Map<String, dynamic> json) => Me(
+    id: json['id'] as int,
+    // 이름 기능 전에 가입한 계정은 null로 온다.
+    name: json['name'] as String? ?? '',
+    loginMethods: [
+      for (final wire in json['loginMethods'] as List<dynamic>? ?? const [])
+        ?_loginMethodFromWire(wire as String),
+    ],
+  );
 
   final int id;
   final String name;
+
+  /// 계정 하나에 로그인 방법은 하나다. 모르는 값은 버린다.
+  final List<LoginMethod> loginMethods;
+
+  /// 비밀번호 수정은 이메일로 가입한 계정만 된다.
+  bool get hasEmailLogin => loginMethods.contains(LoginMethod.email);
+
+  static LoginMethod? _loginMethodFromWire(String wire) => switch (wire) {
+    'EMAIL' => LoginMethod.email,
+    'KAKAO' => LoginMethod.kakao,
+    'NAVER' => LoginMethod.naver,
+    _ => null,
+  };
 }

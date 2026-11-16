@@ -18,6 +18,9 @@ abstract interface class SocialSignInClient {
   /// 사용자가 취소하면 [SocialSignInCancelled], 그 밖의 실패는 [SocialSignInFailed].
   Future<String> signIn(SocialProvider provider);
   Future<void> signOut(SocialProvider provider);
+
+  /// 회원 탈퇴 뒤 연동을 끊는다. 실패해도 탈퇴는 끝난 것으로 본다.
+  Future<void> unlink(SocialProvider provider);
 }
 
 class SdkSocialSignInClient implements SocialSignInClient {
@@ -83,6 +86,20 @@ class SdkSocialSignInClient implements SocialSignInClient {
       }
     } on Exception {
       // SDK 세션을 못 지워도 앱 로그아웃은 끝난 것으로 본다.
+    }
+  }
+
+  @override
+  Future<void> unlink(SocialProvider provider) async {
+    try {
+      switch (provider) {
+        case SocialProvider.kakao:
+          await UserApi.instance.unlink();
+        case SocialProvider.naver:
+          await FlutterNaverLogin.logOutAndDeleteToken();
+      }
+    } on Exception {
+      // 서버 탈퇴는 이미 끝났다. 연동 해제 실패는 무시한다.
     }
   }
 }

@@ -7,7 +7,6 @@ class AppPrefs {
   AppPrefs(this._prefs);
 
   static const _lastLoginKey = 'lastLoginMethod';
-  static const _startSeenKey = 'startSeen';
   static const _pendingSocialKey = 'pendingSocialLogin';
 
   final SharedPreferences _prefs;
@@ -16,11 +15,6 @@ class AppPrefs {
 
   Future<void> setLastLoginMethod(LoginMethod method) =>
       _prefs.setString(_lastLoginKey, method.name);
-
-  /// 첫 실행이면 01 시작, 재방문이면 1 홈으로 보내는 기준.
-  bool get startSeen => _prefs.getBool(_startSeenKey) ?? false;
-
-  Future<void> markStartSeen() => _prefs.setBool(_startSeenKey, true);
 
   /// SDK 로그인을 시작할 때 남기는 표시. 끝나면 지운다.
   /// 앱을 다시 켰을 때 남아 있으면 로그인 중에 앱이 정리됐다는 뜻이다(01-b).

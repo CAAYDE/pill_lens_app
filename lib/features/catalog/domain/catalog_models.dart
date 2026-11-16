@@ -1,0 +1,113 @@
+/// DUR 종류. 서버가 새 종류를 보내면 [other]로 받는다.
+enum DurType {
+  combination('COMBINATION'),
+  pregnancy('PREGNANCY'),
+  age('AGE'),
+  elderly('ELDERLY'),
+  other('');
+
+  const DurType(this.wire);
+
+  final String wire;
+
+  static DurType fromWire(String? wire) =>
+      values.firstWhere((type) => type.wire == wire, orElse: () => other);
+}
+
+/// 병용금기 상대 성분과 사유.
+class DurPartner {
+  const DurPartner({required this.ingredient, this.reason});
+
+  final String ingredient;
+  final String? reason;
+}
+
+/// DUR 종류 하나(1-1-3 버튼 하나, 1-1-3-1 팝업 하나). 문구는 서버(식약처 원문)를 바꾸지 않고 보인다.
+class DurInfo {
+  const DurInfo({
+    required this.type,
+    required this.title,
+    this.detail,
+    this.partners = const [],
+  });
+
+  final DurType type;
+
+  /// 「임부금기 2등급」, 「병용금기 2개」.
+  final String title;
+
+  /// 상세 문구 원문. 병용금기는 null이고 [partners]를 쓴다.
+  final String? detail;
+  final List<DurPartner> partners;
+}
+
+class DrugIngredient {
+  const DrugIngredient({required this.name, this.amount, this.unit});
+
+  final String name;
+  final String? amount;
+  final String? unit;
+
+  /// 「500mg」. 함량이 없으면 null.
+  String? get strength {
+    if (amount == null) return null;
+    return '$amount${_shortUnit(unit)}';
+  }
+
+  /// 「아세트아미노펜 500mg」.
+  String get label => [name, ?strength].join(' ');
+
+  static String _shortUnit(String? unit) => switch (unit) {
+    null => '',
+    '밀리그램' => 'mg',
+    '마이크로그램' => 'µg',
+    '그램' => 'g',
+    '밀리리터' => 'mL',
+    _ => unit,
+  };
+}
+
+/// 약 상세(1-1-3). 카탈로그 API `GET /api/catalog/{itemSeq}` 응답 중 화면에 쓰는 것만 둔다.
+class CatalogDrug {
+  const CatalogDrug({
+    required this.itemSeq,
+    required this.name,
+    this.company,
+    this.etcOtc,
+    this.className,
+    this.imageUrl,
+    this.saleStatusLabel,
+    this.saleStatusNormal = true,
+    this.ingredients = const [],
+    this.dur = const [],
+  });
+
+  final String itemSeq;
+  final String name;
+
+  /// 제조사.
+  final String? company;
+
+  /// 「전문의약품」, 「일반의약품」.
+  final String? etcOtc;
+
+  /// 효능 분류(「해열.진통.소염제」).
+  final String? className;
+  final String? imageUrl;
+  final String? saleStatusLabel;
+
+  /// 판매 중이 아니면(수출용, 취하 등) 태그로 알린다(11/9, 표시만).
+  final bool saleStatusNormal;
+  final List<DrugIngredient> ingredients;
+
+  /// 비어 있으면 「등록된 DUR 주의사항이 없습니다」(안전 규칙 5, 「안전」으로 읽히지 않게).
+  final List<DurInfo> dur;
+
+  /// 이름 아래 한 줄. 성분이 하나면 함량만, 둘이면 함께, 그보다 많으면 개수만.
+  String? get strengthLine {
+    final strengths = ingredients.map((item) => item.strength).nonNulls;
+    if (strengths.isEmpty) return null;
+    if (ingredients.length > 2) return '성분 ${ingredients.length}개';
+    return strengths.join(', ');
+  }
+}

@@ -46,4 +46,16 @@ abstract interface class AuthRepository {
 
   Future<void> logout(String refreshToken);
   Future<Me> fetchMe();
+
+  // 마이페이지 (3-1 이름 수정, 3-1-1 비밀번호 수정, 3-3 회원 탈퇴)
+  Future<void> updateName(String name);
+
+  /// 성공하면 서버가 이 기기를 포함한 모든 기기를 로그아웃시킨다.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  /// 계정과 기록을 서버에서 바로 지운다. 소셜 연동 해제는 앱이 SDK로 한다.
+  Future<void> withdraw();
 }

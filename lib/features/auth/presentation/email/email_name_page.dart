@@ -28,7 +28,7 @@ class EmailNamePage extends ConsumerWidget {
           );
       await ref
           .read(sessionProvider.notifier)
-          .establish(tokens, LoginMethod.email);
+          .establish(tokens, LoginMethod.email, signedUp: true);
     } on ApiException catch (exception) {
       if (!context.mounted) return;
       showAppToast(context, exception.message);

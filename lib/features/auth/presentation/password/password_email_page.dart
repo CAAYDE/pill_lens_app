@@ -1,4 +1,5 @@
 // 화면 02-F 비밀번호 찾기, 02-F-3 가입 정보 없음
+// 02-E 로그인 화면에서도, 로그인한 채로 3-1-1 비밀번호 수정에서도 들어온다. 이메일은 직접 입력한다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../auth_flow_draft.dart';
 import '../auth_validators.dart';
+import '../session_controller.dart';
 import '../widgets/auth_form_layout.dart';
 
 class PasswordEmailPage extends ConsumerStatefulWidget {
@@ -103,7 +105,12 @@ class _PasswordEmailPageState extends ConsumerState<PasswordEmailPage> {
           ),
         ),
         const SizedBox(height: AppSpacing.s8),
-        AuthLink(label: '로그인으로 돌아가기', onPressed: () => context.pop()),
+        AuthLink(
+          label: ref.read(sessionProvider) == SessionStatus.authenticated
+              ? '비밀번호 수정으로 돌아가기'
+              : '로그인으로 돌아가기',
+          onPressed: () => context.pop(),
+        ),
         const SizedBox(height: AppSpacing.s16),
         const AuthNote('메일이 오지 않으면 스팸함도 확인해 주세요. 인증번호를 확인하면 새 비밀번호를 정할 수 있어요.'),
       ],

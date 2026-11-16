@@ -23,7 +23,7 @@ class SocialProfilePage extends ConsumerWidget {
           .completeSocialSignup(signupToken: args.signupToken, name: name);
       await ref
           .read(sessionProvider.notifier)
-          .establish(tokens, args.provider.loginMethod);
+          .establish(tokens, args.provider.loginMethod, signedUp: true);
     } on ApiException catch (exception) {
       if (!context.mounted) return;
       showAppToast(context, exception.message);
