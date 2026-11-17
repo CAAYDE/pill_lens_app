@@ -334,6 +334,48 @@ void main() {
     expect(find.text('오늘 처방 내역 불러오기 횟수를 초과했습니다.'), findsOneWidget);
   });
 
+  testWidgets('네트워크 오류는 5초 뒤 같은 인증 요청으로 다시 불러온다', (tester) async {
+    final repository = await _pumpApp(tester);
+    repository.completeAnswers
+      ..clear()
+      ..addAll([apiError(ApiErrorCode.network), _imported]);
+    await _openIdentityFromMyPage(tester);
+    await _fillIdentity(tester);
+    await _tap(tester, find.text('인증 요청 보내기'));
+
+    expect(repository.completeCount, 1);
+    expect(find.byType(EasyAuthFailedPage), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    expect(repository.completeCount, 1);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(repository.completeCount, 2);
+    expect(repository.startCount, 1);
+    expect(find.byType(ImportReviewPage), findsOneWidget);
+  });
+
+  testWidgets('네트워크 오류가 계속되어도 유효 시간이 지나면 재시도를 멈춘다', (tester) async {
+    final repository = await _pumpApp(tester);
+    repository
+      ..expiresInSeconds = 12
+      ..completeAnswers.clear()
+      ..completeAnswers.add(apiError(ApiErrorCode.network));
+    await _openIdentityFromMyPage(tester);
+    await _fillIdentity(tester);
+    await _tap(tester, find.text('인증 요청 보내기'));
+
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(repository.completeCount, greaterThan(1));
+    expect(find.text('인증 시간이\n지났어요'), findsOneWidget);
+    expect(find.byType(EasyAuthFailedPage), findsNothing);
+    final polls = repository.completeCount;
+    await tester.pump(const Duration(seconds: 10));
+    expect(repository.completeCount, polls);
+    expect(repository.startCount, 1);
+  });
+
   testWidgets('유효 시간이 지나면 08-a가 뜨고 다시 요청할 수 있다', (tester) async {
     final repository = await _pumpApp(tester);
     repository

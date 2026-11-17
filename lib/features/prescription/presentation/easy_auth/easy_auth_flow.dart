@@ -130,8 +130,12 @@ class SessionPrescriptions extends Notifier<List<Prescription>> {
   /// 같은 날 같은 약국 처방은 새로 불러온 것으로 바꾼다. 최신순으로 둔다.
   void addAll(List<Prescription> items) {
     bool same(Prescription a, Prescription b) =>
-        a.date == b.date && a.pharmacyName == b.pharmacyName;
+        a.date != null &&
+        b.date != null &&
+        a.date == b.date &&
+        a.pharmacyName == b.pharmacyName;
     final kept = state.where((old) => !items.any((item) => same(old, item)));
-    state = [...items, ...kept]..sort((a, b) => b.date.compareTo(a.date));
+    state = [...items, ...kept]
+      ..sort((a, b) => comparePrescriptionDates(a.date, b.date));
   }
 }

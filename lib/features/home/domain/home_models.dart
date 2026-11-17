@@ -28,7 +28,7 @@ class HomePrescription {
   final int drugCount;
 
   /// 간편인증은 처방일, 촬영과 직접 입력은 등록일.
-  final DateTime date;
+  final DateTime? date;
   final String? pharmacyName;
   final String? clinicName;
 }

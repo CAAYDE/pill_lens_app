@@ -64,8 +64,7 @@ Prescription importedPrescriptionFromJson(
   return Prescription(
     id: id,
     source: PrescriptionSource.easyAuth,
-    // 조제일이 비어 오는 일은 거의 없지만, 오면 불러온 날로 둔다.
-    date: date ?? DateTime.now(),
+    date: date,
     pharmacyName: _text(json['pharmacy']),
     clinicName: _text(json['prescriber']),
     drugs: [
@@ -107,6 +106,6 @@ String? _number(Object? value) {
       : number.toString();
 }
 
-/// 「1정」에서 「정」만 남긴다. 숫자만 있거나 비어 있으면 단위 없음.
+/// 「9mL/포」는 「포」, 「1정」은 「정」. 숫자만 있거나 비어 있으면 단위 없음.
 String _unit(String? content) =>
-    content?.replaceAll(RegExp(r'[\d.\s]'), '') ?? '';
+    content?.split('/').last.replaceAll(RegExp(r'[\d.\s]'), '') ?? '';

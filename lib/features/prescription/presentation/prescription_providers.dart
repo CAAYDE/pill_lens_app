@@ -15,7 +15,8 @@ final prescriptionsProvider = FutureProvider<List<Prescription>>((ref) async {
   final saved = await ref
       .watch(prescriptionRepositoryProvider)
       .fetchPrescriptions();
-  return [...imported, ...saved]..sort((a, b) => b.date.compareTo(a.date));
+  return [...imported, ...saved]
+    ..sort((a, b) => comparePrescriptionDates(a.date, b.date));
 });
 
 /// 처방 하나. 09에서 확인 중인 처방, 불러온 처방, 저장된 처방 순으로 찾는다. 없으면 null.
@@ -32,10 +33,11 @@ final prescriptionProvider = FutureProvider.family<Prescription?, String>((
 });
 
 /// 「2026년 9월 30일」.
-String formatKoreanDate(DateTime date) =>
-    '${date.year}년 ${date.month}월 ${date.day}일';
+String formatKoreanDate(DateTime? date) =>
+    date == null ? '조제일 정보 없음' : '${date.year}년 ${date.month}월 ${date.day}일';
 
 /// 「2026.09.30」.
-String formatDotDate(DateTime date) =>
-    '${date.year}.${date.month.toString().padLeft(2, '0')}.'
-    '${date.day.toString().padLeft(2, '0')}';
+String formatDotDate(DateTime? date) => date == null
+    ? '조제일 정보 없음'
+    : '${date.year}.${date.month.toString().padLeft(2, '0')}.'
+          '${date.day.toString().padLeft(2, '0')}';
