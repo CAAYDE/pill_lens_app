@@ -23,7 +23,7 @@ enum _WaitStage { requested, loading, expired }
 class EasyAuthWaitPage extends ConsumerStatefulWidget {
   const EasyAuthWaitPage({super.key});
 
-  /// 승인 전일 때 다시 부르기까지 기다리는 시간(#56).
+  /// 승인 전이거나 일시적인 네트워크 오류일 때 다시 부르기까지 기다리는 시간(#56).
   static const pollGap = Duration(seconds: 5);
 
   @override
@@ -107,6 +107,7 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
       if (_stopped || !mounted) return;
       switch (exception.code) {
         case ApiErrorCode.prescriptionAuthNotApproved:
+        case ApiErrorCode.network:
           if (_elapsed >= _limit) {
             _expire();
           } else {

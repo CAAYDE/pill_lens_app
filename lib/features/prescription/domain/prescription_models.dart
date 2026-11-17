@@ -23,8 +23,8 @@ class Prescription {
   final String id;
   final PrescriptionSource source;
 
-  /// 간편인증은 처방일(조제일), 처방전 촬영과 직접 입력은 등록일.
-  final DateTime date;
+  /// 간편인증은 조제일(정보가 없으면 null), 처방전 촬영과 직접 입력은 등록일.
+  final DateTime? date;
   final List<PrescribedDrug> drugs;
 
   /// 간편인증만 있다. 촬영과 직접 입력은 없을 수 있다.
@@ -77,4 +77,11 @@ class PrescribedDrug {
     ];
     return parts.isEmpty ? null : parts.join(', ');
   }
+}
+
+/// 최신 날짜부터 정렬하며, 날짜 정보가 없는 항목은 마지막에 둔다.
+int comparePrescriptionDates(DateTime? a, DateTime? b) {
+  if (a == null) return b == null ? 0 : 1;
+  if (b == null) return -1;
+  return b.compareTo(a);
 }

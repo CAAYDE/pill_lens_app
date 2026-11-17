@@ -1,3 +1,6 @@
+import '../../prescription/domain/prescription_models.dart'
+    show comparePrescriptionDates;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../prescription/data/fake_prescription_repository.dart';
@@ -24,6 +27,6 @@ final homeDataProvider = FutureProvider<HomeData>((ref) async {
   final prescriptions = [
     ...imported.map(HomePrescription.from),
     ...data.prescriptions,
-  ]..sort((a, b) => b.date.compareTo(a.date));
+  ]..sort((a, b) => comparePrescriptionDates(a.date, b.date));
   return HomeData(prescriptions: prescriptions, records: data.records);
 });

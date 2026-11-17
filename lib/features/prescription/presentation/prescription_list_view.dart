@@ -55,20 +55,25 @@ class PrescriptionListView extends ConsumerWidget {
   List<Widget> _grouped(BuildContext context, List<Prescription> items) {
     final widgets = <Widget>[];
     DateTime? month;
+    var firstGroup = true;
     for (final item in items) {
-      final itemMonth = DateTime(item.date.year, item.date.month);
-      if (itemMonth != month) {
+      final date = item.date;
+      final itemMonth = date == null ? null : DateTime(date.year, date.month);
+      if (firstGroup || itemMonth != month) {
+        firstGroup = false;
         month = itemMonth;
         final count = items
             .where(
               (other) =>
-                  other.date.year == itemMonth.year &&
-                  other.date.month == itemMonth.month,
+                  other.date?.year == itemMonth?.year &&
+                  other.date?.month == itemMonth?.month,
             )
             .length;
         widgets.add(
           _MonthHeader(
-            title: '${itemMonth.year}년 ${itemMonth.month}월',
+            title: itemMonth == null
+                ? '조제일 정보 없음'
+                : '${itemMonth.year}년 ${itemMonth.month}월',
             count: count,
           ),
         );

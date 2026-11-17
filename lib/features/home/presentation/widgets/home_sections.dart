@@ -272,6 +272,7 @@ class HomePrescriptionCard extends StatelessWidget {
 
   String get _caption {
     final date = prescription.date;
+    if (date == null) return '조제일 정보 없음';
     if (prescription.source == PrescriptionSource.easyAuth) {
       final month = date.month.toString().padLeft(2, '0');
       final day = date.day.toString().padLeft(2, '0');

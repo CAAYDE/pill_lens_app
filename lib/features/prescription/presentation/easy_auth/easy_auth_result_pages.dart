@@ -341,7 +341,7 @@ class ImportReviewDetailPage extends ConsumerWidget {
           ),
           if (place != null) Text(place, style: textTheme.bodySmall),
           Text(
-            '처방일 ${formatDotDate(prescription.date)}, '
+            '${prescription.date == null ? '조제일 정보 없음' : '처방일 ${formatDotDate(prescription.date)}'}, '
             '약 ${prescription.drugs.length}개',
             style: textTheme.bodySmall?.copyWith(
               color: AppColors.textSecondary,
