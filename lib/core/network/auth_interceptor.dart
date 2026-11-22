@@ -66,6 +66,9 @@ class AuthInterceptor extends Interceptor {
     }
 
     options.extra[_retriedKey] = true;
+    // 한 번 보낸 FormData(사진 업로드)는 다시 보낼 수 없어 복사본으로 바꾼다.
+    final data = options.data;
+    if (data is FormData) options.data = data.clone();
     try {
       handler.resolve(await _dio.fetch<Object?>(options));
     } on DioException catch (retryError) {

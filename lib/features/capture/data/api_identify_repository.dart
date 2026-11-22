@@ -1,0 +1,94 @@
+import 'package:dio/dio.dart';
+
+import '../../../core/image/photo_normalizer.dart';
+import '../../../core/network/api_client.dart';
+import '../domain/identify_models.dart';
+import '../domain/identify_repository.dart';
+
+class ApiIdentifyRepository implements IdentifyRepository {
+  ApiIdentifyRepository(this._client);
+
+  final ApiClient _client;
+
+  /// 서버 최악 약 15초(#89 「앱 타임아웃은 20초 이상」)에 여유를 둔다.
+  static const _receiveTimeout = Duration(seconds: 30);
+
+  /// 느린 모바일 망에서 5MB까지 올리는 시간.
+  static const _sendTimeout = Duration(seconds: 60);
+
+  /// 서버 제한.
+  static const _maxCandidates = 500;
+
+  @override
+  Future<IdentifyResult> identify(
+    NormalizedPhoto photo, {
+    List<String> candidates = const [],
+  }) {
+    final seqs = candidates.toSet().take(_maxCandidates).toList();
+    return _client.post(
+      '/api/pills/identify',
+      body: FormData.fromMap({
+        'image': MultipartFile.fromBytes(
+          photo.bytes,
+          filename: 'pill.jpg',
+          contentType: DioMediaType('image', 'jpeg'),
+        ),
+      }),
+      query: seqs.isEmpty ? null : {'candidates': seqs.join(',')},
+      receiveTimeout: _receiveTimeout,
+      sendTimeout: _sendTimeout,
+      decode: (data) => identifyResultFromJson(data! as Map<String, dynamic>),
+    );
+  }
+}
+
+IdentifyResult identifyResultFromJson(Map<String, dynamic> json) =>
+    IdentifyResult(
+      imageWidth: (json['imageWidth'] as num).toInt(),
+      imageHeight: (json['imageHeight'] as num).toInt(),
+      pills: [
+        for (final item in json['pills'] as List<dynamic>? ?? const [])
+          _pillFromJson(item as Map<String, dynamic>),
+      ]..sort((a, b) => a.index.compareTo(b.index)),
+    );
+
+DetectedPill _pillFromJson(Map<String, dynamic> json) {
+  final box = json['box'] as Map<String, dynamic>;
+  return DetectedPill(
+    index: (json['index'] as num).toInt(),
+    box: PillBox(
+      x1: (box['x1'] as num).toDouble(),
+      y1: (box['y1'] as num).toDouble(),
+      x2: (box['x2'] as num).toDouble(),
+      y2: (box['y2'] as num).toDouble(),
+    ),
+    verdict: IdentifyVerdict.fromWire(json['result'] as String?),
+    candidates: [
+      for (final item in json['candidates'] as List<dynamic>? ?? const [])
+        if ((item as Map<String, dynamic>)['drug']
+            case final Map<String, dynamic> drug)
+          _drugFromJson(drug),
+    ],
+  );
+}
+
+CandidateDrug _drugFromJson(Map<String, dynamic> json) => CandidateDrug(
+  itemSeq: json['itemSeq'] as String,
+  name: json['itemName'] as String,
+  company: _text(json['entpName']),
+  imageUrl: _text(json['imageUrl']),
+  formLabel: _text(json['formLabel']),
+  printFront: _text(json['printFront']),
+  printBack: _text(json['printBack']),
+  ingredients: [
+    for (final item in json['ingredients'] as List<dynamic>? ?? const [])
+      ?_text(item),
+  ],
+  saleStatusLabel: _text(json['saleStatusLabel']),
+  saleStatusNormal: (json['saleStatus'] as String? ?? 'NORMAL') == 'NORMAL',
+);
+
+String? _text(Object? value) {
+  final text = (value as String?)?.trim();
+  return text == null || text.isEmpty ? null : text;
+}
