@@ -15,6 +15,7 @@ import '../features/auth/presentation/social_sign_in_service.dart';
 import '../features/capture/presentation/capture_page.dart';
 import '../features/capture/presentation/detection_page.dart';
 import '../features/capture/presentation/identifying_page.dart';
+import '../features/capture/presentation/result_page.dart';
 import '../features/catalog/presentation/drug_info_page.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/mypage/presentation/my_page.dart';
@@ -334,6 +335,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: Routes.detection,
         path: RoutePaths.detection,
         builder: (context, state) => const DetectionPage(),
+      ),
+      GoRoute(
+        name: Routes.captureResult,
+        path: RoutePaths.captureResult,
+        builder: (context, state) => const CaptureResultPage(),
       ),
       GoRoute(
         name: Routes.records,
