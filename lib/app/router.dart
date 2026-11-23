@@ -13,6 +13,7 @@ import '../features/auth/presentation/session_controller.dart';
 import '../features/auth/presentation/social_profile_page.dart';
 import '../features/auth/presentation/social_sign_in_service.dart';
 import '../features/capture/presentation/capture_page.dart';
+import '../features/capture/presentation/detection_page.dart';
 import '../features/capture/presentation/identifying_page.dart';
 import '../features/catalog/presentation/drug_info_page.dart';
 import '../features/home/presentation/home_page.dart';
@@ -328,6 +329,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             state.extra is IdentifyArgs ? null : RoutePaths.capture,
         builder: (context, state) =>
             IdentifyingPage(args: state.extra! as IdentifyArgs),
+      ),
+      GoRoute(
+        name: Routes.detection,
+        path: RoutePaths.detection,
+        builder: (context, state) => const DetectionPage(),
       ),
       GoRoute(
         name: Routes.records,
