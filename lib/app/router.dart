@@ -13,6 +13,7 @@ import '../features/auth/presentation/session_controller.dart';
 import '../features/auth/presentation/social_profile_page.dart';
 import '../features/auth/presentation/social_sign_in_service.dart';
 import '../features/capture/presentation/capture_page.dart';
+import '../features/capture/presentation/captured_pill_page.dart';
 import '../features/capture/presentation/detection_page.dart';
 import '../features/capture/presentation/identifying_page.dart';
 import '../features/capture/presentation/result_page.dart';
@@ -340,6 +341,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: Routes.captureResult,
         path: RoutePaths.captureResult,
         builder: (context, state) => const CaptureResultPage(),
+      ),
+      GoRoute(
+        name: Routes.capturedPill,
+        path: RoutePaths.capturedPill,
+        builder: (context, state) => CapturedPillPage(
+          number: int.tryParse(state.pathParameters['number']!) ?? -1,
+        ),
       ),
       GoRoute(
         name: Routes.records,
