@@ -97,7 +97,9 @@ class HomePage extends ConsumerWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: HomeHeroCard(onTap: () => _pending(context)),
+                      child: HomeHeroCard(
+                        onTap: () => context.pushNamed(Routes.capture),
+                      ),
                     ),
                     ...switch (home) {
                       AsyncData(:final value) => _sections(context, value),
