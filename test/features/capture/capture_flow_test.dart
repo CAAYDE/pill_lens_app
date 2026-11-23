@@ -1,0 +1,286 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pilllens/app/app.dart';
+import 'package:pilllens/app/providers.dart';
+import 'package:pilllens/app/router.dart';
+import 'package:pilllens/core/image/image_bytes.dart';
+import 'package:pilllens/core/image/photo_normalizer.dart';
+import 'package:pilllens/core/network/api_error.dart';
+import 'package:pilllens/features/capture/domain/identify_models.dart';
+import 'package:pilllens/features/capture/domain/identify_repository.dart';
+import 'package:pilllens/features/capture/presentation/capture_page.dart';
+import 'package:pilllens/features/capture/presentation/capture_providers.dart';
+import 'package:pilllens/features/capture/presentation/identifying_page.dart';
+import 'package:pilllens/features/catalog/domain/catalog_models.dart';
+import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
+import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/fakes.dart';
+
+/// 1x1 PNG. 화면에 그리기만 하면 돼서 형식은 상관없다.
+final _pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+final _photo = NormalizedPhoto(
+  bytes: Uint8List.fromList(_pixel),
+  width: 2000,
+  height: 1500,
+  sourceKind: ImageKind.jpeg,
+);
+
+class _FakeNormalizer implements PhotoNormalizer {
+  @override
+  JpegEncoder get encoder => throw UnimplementedError();
+
+  @override
+  Future<NormalizedPhoto> normalize(
+    String path, {
+    bool cropToSquare = false,
+  }) async => _photo;
+}
+
+class _FakeIdentify implements IdentifyRepository {
+  _FakeIdentify(this.responses);
+
+  /// 차례로 돌려줄 결과나 예외.
+  final List<Object> responses;
+  final sentCandidates = <List<String>>[];
+
+  @override
+  Future<IdentifyResult> identify(
+    NormalizedPhoto photo, {
+    List<String> candidates = const [],
+  }) async {
+    sentCandidates.add(candidates);
+    final next = responses.removeAt(0);
+    if (next is ApiException) throw next;
+    return next as IdentifyResult;
+  }
+}
+
+/// 후보 타일의 효능 줄(약 상세의 className)을 채운다.
+class _Catalog implements CatalogRepository {
+  @override
+  Future<CatalogDrug> fetchDrug(String itemSeq) async =>
+      CatalogDrug(itemSeq: itemSeq, name: '약', className: '해열.진통.소염제');
+}
+
+CandidateDrug _drug(String seq, String name) =>
+    CandidateDrug(itemSeq: seq, name: name, printFront: 'AB');
+
+DetectedPill _pill(
+  int index,
+  IdentifyVerdict verdict, [
+  List<CandidateDrug> candidates = const [],
+]) => DetectedPill(
+  index: index,
+  box: PillBox(
+    x1: 100.0 + index * 400,
+    y1: 100,
+    x2: 300.0 + index * 400,
+    y2: 300,
+  ),
+  verdict: verdict,
+  candidates: candidates,
+);
+
+final _fourPills = IdentifyResult(
+  imageWidth: 2000,
+  imageHeight: 1500,
+  pills: [
+    _pill(0, IdentifyVerdict.identified, [_drug('1', '타이레놀정500밀리그람')]),
+    _pill(1, IdentifyVerdict.multiCandidate, [
+      _drug('21', '후보약가정'),
+      _drug('22', '후보약나정'),
+      _drug('23', '후보약다정'),
+    ]),
+    _pill(2, IdentifyVerdict.notInPrescription),
+    _pill(3, IdentifyVerdict.retake),
+  ],
+);
+
+const _noPills = IdentifyResult(imageWidth: 2000, imageHeight: 1500, pills: []);
+
+Future<ProviderContainer> _pumpApp(
+  WidgetTester tester,
+  _FakeIdentify identify,
+) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({'lastLoginMethod': 'email'});
+  final prefs = await SharedPreferences.getInstance();
+  final container = ProviderContainer(
+    overrides: [
+      splashMinDurationProvider.overrideWithValue(Duration.zero),
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      tokenStorageProvider.overrideWithValue(MemoryTokenStorage(refresh: 'r')),
+      socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
+      authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+      catalogRepositoryProvider.overrideWithValue(_Catalog()),
+      photoNormalizerProvider.overrideWithValue(_FakeNormalizer()),
+      identifyRepositoryProvider.overrideWithValue(identify),
+      availableCamerasProvider.overrideWithValue(() async => []),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const PillLensApp()),
+  );
+  await tester.pump();
+  await tester.pumpAndSettle();
+  return container;
+}
+
+/// 카메라는 테스트에서 못 쓰니 찍은 뒤(1-1-1b)부터 시작한다.
+Future<void> _afterShot(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  container
+      .read(routerProvider)
+      .pushNamed(
+        Routes.identifying,
+        extra: const IdentifyArgs(path: 'shot.jpg', deleteAfterRead: false),
+      );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('홈의 촬영 카드와 가운데 촬영 탭은 1-1 촬영을 연다', (tester) async {
+    final container = await _pumpApp(tester, _FakeIdentify([]));
+    final router = container.read(routerProvider);
+
+    for (final target in [find.text('알약 촬영하기'), find.bySemanticsLabel('촬영')]) {
+      await _tap(tester, target);
+      expect(router.state.name, Routes.capture);
+      // 테스트에는 카메라가 없어 앨범으로 고르는 길만 남는다(1-1-0).
+      expect(find.text('카메라를 쓸 수 없어요'), findsOneWidget);
+      expect(find.text('앨범에서 사진 고르기'), findsOneWidget);
+      await _tap(tester, find.byTooltip('닫기'));
+      expect(router.state.matchedLocation, RoutePaths.home);
+    }
+  });
+
+  testWidgets('검출 확인을 거쳐 결과에 빠진 약을 숨기지 않고 보인다', (tester) async {
+    final identify = _FakeIdentify([_fourPills]);
+    final container = await _pumpApp(tester, identify);
+    await _afterShot(tester, container);
+
+    expect(find.textContaining('4개', findRichText: true), findsWidgets);
+    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+
+    // 안전 규칙 5: 위쪽 요약 두 줄.
+    expect(find.text('4개 중 2개를 식별했어요.'), findsOneWidget);
+    expect(find.text('모르는 약 2개는 같이 찍힌 약 확인에서 빠졌어요.'), findsOneWidget);
+    expect(find.text('타이레놀정500밀리그람'), findsOneWidget);
+    // 안전 규칙 3: 다후보는 점수 높은 후보 이름을 제목에 올리지 않는다.
+    expect(find.text('비슷한 약 3개'), findsOneWidget);
+    expect(find.text('후보약가정'), findsNothing);
+    expect(find.text('처방에 없는 약일 수 있어요'), findsOneWidget);
+    expect(find.text('짐작하지 않았어요'), findsOneWidget);
+    // 안전 규칙 2: 모르는 약이 있으면 「이상 없음」류 문구가 없다.
+    expect(find.textContaining('이상 없'), findsNothing);
+    expect(find.textContaining('안전'), findsNothing);
+  });
+
+  testWidgets('후보는 고르지 않아도 되고, 약봉투를 보고 고르면 「직접 고름」으로 보인다', (tester) async {
+    final container = await _pumpApp(tester, _FakeIdentify([_fourPills]));
+    await _afterShot(tester, container);
+    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('비슷한 약 3개'));
+
+    expect(find.text('비슷하게 생긴 후보 3개를 찾았어요'), findsOneWidget);
+    expect(find.text('효능: 해열.진통.소염제'), findsNWidgets(3));
+    await _tap(tester, find.text('약봉투 보고 고르기'));
+    final confirm = find.widgetWithText(FilledButton, '이 약으로 정하기');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+
+    await _tap(tester, find.text('후보약나정'));
+    await _tap(tester, confirm);
+
+    expect(find.text('후보약나정'), findsOneWidget);
+    expect(find.text('직접 고름'), findsOneWidget);
+    expect(container.read(captureSessionProvider).choices, {2: '22'});
+
+    // 다시 들어가 모두 남겨 두면 고른 것이 지워진다.
+    await _tap(tester, find.text('후보약나정'));
+    await _tap(tester, find.text('후보 3개 모두 남겨 두기'));
+    expect(find.text('비슷한 약 3개'), findsOneWidget);
+    expect(container.read(captureSessionProvider).choices, isEmpty);
+  });
+
+  testWidgets('서버가 실패하면 결과 없이 알리고, 같은 사진으로 다시 시도한다', (tester) async {
+    final identify = _FakeIdentify([
+      apiError(ApiErrorCode.identifyUnavailable, '잠시 후 다시 시도해 주세요'),
+      _fourPills,
+    ]);
+    final container = await _pumpApp(tester, identify);
+    await _afterShot(tester, container);
+
+    expect(find.text('식별을 마치지 못했어요'), findsOneWidget);
+    expect(find.text('잠시 후 다시 시도해 주세요'), findsOneWidget);
+    await _tap(tester, find.text('다시 시도'));
+
+    expect(find.text('맞아요, 4개 모두 식별하기'), findsOneWidget);
+    expect(identify.sentCandidates, hasLength(2));
+  });
+
+  testWidgets('알약을 못 찾으면 0개 화면', (tester) async {
+    final container = await _pumpApp(tester, _FakeIdentify([_noPills]));
+    await _afterShot(tester, container);
+
+    expect(find.text('알약을 찾지 못했어요'), findsOneWidget);
+    expect(find.text('찾은 알약 0개'), findsOneWidget);
+  });
+
+  testWidgets('저장하지 않고 끝내면 확인 뒤 홈으로 가고 결과를 지운다', (tester) async {
+    final container = await _pumpApp(tester, _FakeIdentify([_fourPills]));
+    await _afterShot(tester, container);
+    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+
+    await _tap(tester, find.text('저장하지 않고 끝내기'));
+    expect(find.text('저장하지 않고 끝낼까요?'), findsOneWidget);
+    await _tap(tester, find.text('끝내기'));
+
+    expect(container.read(captureSessionProvider).result, isNull);
+    expect(
+      container.read(routerProvider).state.matchedLocation,
+      RoutePaths.home,
+    );
+  });
+
+  testWidgets('모르는 약이 없어도 후보 확인이 남으면 「모두 찾았어요」라고 하지 않는다', (tester) async {
+    final twoCandidates = IdentifyResult(
+      imageWidth: 2000,
+      imageHeight: 1500,
+      pills: [
+        for (final i in [0, 1])
+          _pill(i, IdentifyVerdict.multiCandidate, [
+            _drug('${i}1', '가약$i'),
+            _drug('${i}2', '나약$i'),
+          ]),
+      ],
+    );
+    final container = await _pumpApp(tester, _FakeIdentify([twoCandidates]));
+    await _afterShot(tester, container);
+    await _tap(tester, find.text('맞아요, 2개 모두 식별하기'));
+
+    expect(find.text('모르는 약은 없어요. 후보 확인 2개는 눌러서 후보를 보세요.'), findsOneWidget);
+    expect(find.textContaining('모두 찾았어요'), findsNothing);
+    expect(find.text('비슷한 약 2개'), findsNWidgets(2));
+  });
+}
