@@ -26,6 +26,7 @@ import '../features/prescription/presentation/easy_auth/easy_auth_identity_page.
 import '../features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
 import '../features/prescription/presentation/easy_auth/easy_auth_start_pages.dart';
 import '../features/prescription/presentation/easy_auth/easy_auth_wait_page.dart';
+import '../features/prescription/presentation/manual/drug_search_page.dart';
 import '../features/prescription/presentation/manual/prescription_added_page.dart';
 import '../features/prescription/presentation/prescription_detail_page.dart';
 import '../features/prescription/presentation/prescription_import_choice_page.dart';
@@ -55,6 +56,7 @@ abstract final class Routes {
   static const importReview = '09';
   static const importReviewDetail = '09-B';
   static const shootingGuide = '10';
+  static const drugSearch = '05-C';
   static const prescriptionAdded = '09-D';
   static const home = '1';
   static const records = '2';
@@ -88,6 +90,9 @@ abstract final class RoutePaths {
   static const importReview = '/prescriptions/import/review';
   static const importReviewDetail = '/prescriptions/import/review/:id';
   static const shootingGuide = '/prescriptions/import/done';
+
+  /// extra로 가입 직후 흐름인지(bool)를 받는다.
+  static const drugSearch = '/prescriptions/add/search';
 
   /// extra로 등록 결과(PrescriptionAddResult)를 받는다.
   static const prescriptionAdded = '/prescriptions/add/done';
@@ -282,6 +287,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: Routes.shootingGuide,
         path: RoutePaths.shootingGuide,
         builder: (context, state) => const ShootingGuidePage(),
+      ),
+      GoRoute(
+        name: Routes.drugSearch,
+        path: RoutePaths.drugSearch,
+        builder: (context, state) =>
+            DrugSearchPage(fromOnboarding: state.extra as bool? ?? false),
       ),
       GoRoute(
         name: Routes.prescriptionAdded,
