@@ -14,17 +14,24 @@ class PrescriptionAddedPage extends StatelessWidget {
 
   final PrescriptionAddResult result;
 
+  /// 새 처방이 있으면 홈 위에 처방 상세(1-2-C)를 올려 뒤로 가면 홈이 되게 하고,
+  /// 없으면 확인 기록의 처방 내역 탭으로 간다.
   void _openNow(BuildContext context) {
     final added = result.added;
-    context.goNamed(Routes.home);
-    if (added != null) {
-      context.pushNamed(
+    if (added == null) {
+      context.goNamed(Routes.records, queryParameters: {'tab': 'prescription'});
+      return;
+    }
+    // 홈으로 바꾸면 이 화면은 사라지니 라우터를 먼저 잡아 두고,
+    // 홈으로 바뀐 다음 프레임에 상세를 올린다(같은 순간에 두 번 이동하지 않게).
+    final router = GoRouter.of(context);
+    router.goNamed(Routes.home);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => router.pushNamed(
         Routes.prescriptionDetail,
         pathParameters: {'id': added.id},
-      );
-    } else {
-      context.goNamed(Routes.records, queryParameters: {'tab': 'prescription'});
-    }
+      ),
+    );
   }
 
   @override
