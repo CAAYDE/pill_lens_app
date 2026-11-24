@@ -91,7 +91,7 @@ class ImportReviewPage extends ConsumerWidget {
     }
     if (!context.mounted) return;
     final result = registerSkippingDuplicates(
-      draft.results.single,
+      draft.results,
       registered: registered,
     );
     final added = result.added;

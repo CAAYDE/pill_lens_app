@@ -29,15 +29,25 @@ class PrescriptionAddResult {
   List<PrescribedDrug> get addedDrugs => added?.drugs ?? const [];
 }
 
-/// [draft]에서 이미 등록된 약(같은 품목기준코드)을 빼고 새 처방을 만든다.
+/// [entered]에서 이미 등록된 약(같은 품목기준코드)을 빼고 새 처방 1건을 만든다.
 /// 「이미 등록된 약은 한 번만 남겨요」(05-M). 품목기준코드가 없는 약은 비교할 수 없어 그대로 넣는다.
+///
+/// 09에 올라온 처방이 몇 건이든 한 번의 등록으로 보고 약을 모두 모은다.
+/// 새 처방의 아이디, 등록 방식, 날짜는 첫 처방을 따른다. 비어 있으면 등록할 것이 없다.
 PrescriptionAddResult registerSkippingDuplicates(
-  Prescription draft, {
+  List<Prescription> entered, {
   required List<Prescription> registered,
 }) {
+  final first = entered.firstOrNull;
+  if (first == null) {
+    return PrescriptionAddResult(
+      source: PrescriptionSource.manual,
+      registeredAt: DateTime.now(),
+    );
+  }
   final added = <PrescribedDrug>[];
   final skipped = <SkippedDrug>[];
-  for (final drug in draft.drugs) {
+  for (final drug in entered.expand((item) => item.drugs)) {
     final seq = drug.itemSeq;
     final owner = seq == null
         ? null
@@ -51,15 +61,15 @@ PrescriptionAddResult registerSkippingDuplicates(
     }
   }
   return PrescriptionAddResult(
-    source: draft.source,
-    registeredAt: draft.date ?? DateTime.now(),
+    source: first.source,
+    registeredAt: first.date ?? DateTime.now(),
     skipped: skipped,
     added: added.isEmpty
         ? null
         : Prescription(
-            id: draft.id,
-            source: draft.source,
-            date: draft.date,
+            id: first.id,
+            source: first.source,
+            date: first.date,
             drugs: added,
           ),
   );

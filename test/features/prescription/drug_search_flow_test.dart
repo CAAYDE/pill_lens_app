@@ -238,12 +238,35 @@ void main() {
         ],
       );
       final result = registerSkippingDuplicates(
-        draft,
+        [draft],
         registered: [FakePrescriptionRepository.sep30],
       );
       expect(result.addedDrugs.map((d) => d.name), ['새 약', '코드 없음']);
       expect(result.skipped.single.drug.name, '이미 있음');
       expect(result.skipped.single.registeredIn.id, 'rx-20260930');
+    });
+
+    test('09에 처방이 여러 건이어도 약을 모아 한 번에 등록하고, 비어 있으면 아무것도 안 만든다', () {
+      Prescription entered(String id, List<PrescribedDrug> drugs) =>
+          Prescription(
+            id: id,
+            source: PrescriptionSource.manual,
+            date: DateTime(2026, 11, 24),
+            drugs: drugs,
+          );
+      final result = registerSkippingDuplicates([
+        entered('manual-1', const [PrescribedDrug(name: '가', itemSeq: '1')]),
+        entered('manual-2', const [
+          PrescribedDrug(name: '가 중복', itemSeq: '1'),
+          PrescribedDrug(name: '나', itemSeq: '2'),
+        ]),
+      ], registered: const []);
+      expect(result.added?.id, 'manual-1');
+      expect(result.addedDrugs.map((d) => d.name), ['가', '나']);
+
+      final empty = registerSkippingDuplicates(const [], registered: const []);
+      expect(empty.added, isNull);
+      expect(empty.skipped, isEmpty);
     });
   });
 }
