@@ -23,6 +23,7 @@ class EasyAuthDraft {
     this.identity = '',
     this.started,
     this.results = const [],
+    this.manual = false,
   });
 
   /// 가입 직후 05에서 왔으면 true, 05-M 처방 추가에서 왔으면 false.
@@ -35,6 +36,9 @@ class EasyAuthDraft {
 
   /// 09 처방 내역 확인에서 보이는 불러온 처방. 「빼기」로 줄어든다.
   final List<Prescription> results;
+
+  /// 05-C 직접 입력으로 만든 처방을 09에 올렸으면 true. 09 문구와 다음 화면(09-D)이 달라진다.
+  final bool manual;
 
   EasyAuthDraft copyWith({
     EasyAuthApp? app,
@@ -51,6 +55,7 @@ class EasyAuthDraft {
     identity: identity ?? this.identity,
     started: started ?? this.started,
     results: results ?? this.results,
+    manual: manual,
   );
 }
 
@@ -68,6 +73,16 @@ class EasyAuthFlow extends Notifier<EasyAuthDraft> {
 
   void begin({required bool fromOnboarding}) =>
       state = EasyAuthDraft(fromOnboarding: fromOnboarding);
+
+  /// 05-C 직접 입력으로 만든 처방을 09 처방 내역 확인에 올린다. 간편인증 값은 쓰지 않는다.
+  void reviewManual(
+    Prescription prescription, {
+    required bool fromOnboarding,
+  }) => state = EasyAuthDraft(
+    fromOnboarding: fromOnboarding,
+    results: [prescription],
+    manual: true,
+  );
 
   void chooseApp(EasyAuthApp app) => state = state.copyWith(app: app);
 
@@ -127,9 +142,12 @@ class SessionPrescriptions extends Notifier<List<Prescription>> {
     return const [];
   }
 
-  /// 같은 날 같은 약국 처방은 새로 불러온 것으로 바꾼다. 최신순으로 둔다.
+  /// 같은 날 같은 약국의 간편인증 처방은 새로 불러온 것으로 바꾼다. 최신순으로 둔다.
+  /// 직접 입력은 약국이 없어 같은 날 여러 번 등록해도 서로 바꾸지 않는다.
   void addAll(List<Prescription> items) {
     bool same(Prescription a, Prescription b) =>
+        a.source == PrescriptionSource.easyAuth &&
+        b.source == PrescriptionSource.easyAuth &&
         a.date != null &&
         b.date != null &&
         a.date == b.date &&

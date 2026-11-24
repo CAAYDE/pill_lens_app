@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_confirm_dialog.dart';
 import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../domain/manual_registration.dart';
 import '../../domain/prescription_models.dart';
 import '../prescription_list_view.dart';
 import '../prescription_providers.dart';
@@ -70,11 +71,43 @@ class EasyAuthFailedPage extends ConsumerWidget {
 }
 
 /// 09. 불러온 처방을 확인한다. 서버 저장 API가 없어 「확인하고 다음으로」를 누르면 이번 실행 동안만 남는다.
+/// 05-C 직접 입력에서 왔으면 이미 등록된 약을 건너뛰고 09-D 처방 등록 완료로 간다.
+// TODO(api): 처방 저장 API(#46, #86)가 생기면 여기서 서버로 보낸다.
 class ImportReviewPage extends ConsumerWidget {
   const ImportReviewPage({super.key});
 
+  Future<void> _confirmManual(BuildContext context, WidgetRef ref) async {
+    final draft = ref.read(easyAuthDraftProvider);
+    if (draft.results.isEmpty) {
+      // 09-B에서 모두 뺐으면 등록할 것이 없어 05-C로 돌아간다.
+      Navigator.maybePop(context);
+      return;
+    }
+    List<Prescription> registered;
+    try {
+      registered = await ref.read(prescriptionsProvider.future);
+    } on Object {
+      registered = ref.read(sessionPrescriptionsProvider);
+    }
+    if (!context.mounted) return;
+    final result = registerSkippingDuplicates(
+      draft.results.single,
+      registered: registered,
+    );
+    final added = result.added;
+    if (added != null) {
+      ref.read(sessionPrescriptionsProvider.notifier).addAll([added]);
+    }
+    ref.read(easyAuthDraftProvider.notifier).clear();
+    context.goNamed(Routes.prescriptionAdded, extra: result);
+  }
+
   void _confirm(BuildContext context, WidgetRef ref) {
     final draft = ref.read(easyAuthDraftProvider);
+    if (draft.manual) {
+      _confirmManual(context, ref);
+      return;
+    }
     ref.read(sessionPrescriptionsProvider.notifier).addAll(draft.results);
     if (draft.fromOnboarding) {
       context.goNamed(Routes.shootingGuide);
@@ -93,6 +126,9 @@ class ImportReviewPage extends ConsumerWidget {
     final results = ref.watch(
       easyAuthDraftProvider.select((draft) => draft.results),
     );
+    final manual = ref.watch(
+      easyAuthDraftProvider.select((draft) => draft.manual),
+    );
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
       appBar: const AppHeader(title: '처방 내역 확인'),
@@ -109,9 +145,15 @@ class ImportReviewPage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: AppSpacing.s16,
                     children: [
-                      Text('불러온 처방을 확인해 주세요', style: textTheme.headlineSmall),
+                      Text(
+                        manual ? '추가한 약을 확인해 주세요' : '불러온 처방을 확인해 주세요',
+                        style: textTheme.headlineSmall,
+                      ),
                       if (results.isEmpty)
-                        Text('최근 1년 동안 불러올 처방이 없어요.', style: muted)
+                        Text(
+                          manual ? '추가한 약을 모두 뺐어요.' : '최근 1년 동안 불러올 처방이 없어요.',
+                          style: muted,
+                        )
                       else ...[
                         Align(
                           alignment: Alignment.centerRight,
@@ -124,7 +166,10 @@ class ImportReviewPage extends ConsumerWidget {
                   ),
                 ),
               ),
-              Text('조제일 최신순, 누르면 자세히 볼 수 있어요', style: muted),
+              Text(
+                manual ? '누르면 자세히 보고 뺄 수 있어요' : '조제일 최신순, 누르면 자세히 볼 수 있어요',
+                style: muted,
+              ),
               const SizedBox(height: AppSpacing.s12),
               AppButton(
                 label: '확인하고 다음으로',
