@@ -148,7 +148,7 @@ void main() {
     final saved = container.read(sessionPrescriptionsProvider);
     expect(saved.single.source, PrescriptionSource.manual);
     expect(saved.single.drugs.map((d) => d.itemSeq), ['201900001']);
-    expect(container.read(easyAuthDraftProvider).results, isEmpty);
+    expect(container.read(prescriptionImportDraftProvider).results, isEmpty);
 
     await _tap(tester, find.text('바로 확인하기'));
     expect(find.byType(PrescriptionDetailPage), findsOneWidget);

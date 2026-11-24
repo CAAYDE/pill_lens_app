@@ -11,11 +11,16 @@ final prescriptionImportRepositoryProvider =
       (ref) => ApiPrescriptionImportRepository(ref.watch(apiClientProvider)),
     );
 
-/// 간편인증으로 처방을 불러오는 동안의 값. 기기에 저장하지 않고 메모리에만 둔다.
+/// 처방을 불러오거나 등록하는 동안의 값. 기기에 저장하지 않고 메모리에만 둔다.
 ///
-/// 주민등록번호는 인증 요청과 완료에 한 번씩 보내야 해서 흐름이 끝날 때까지만 들고 있다.
-class EasyAuthDraft {
-  const EasyAuthDraft({
+/// 간편인증(05-A ~ 08)과 직접 입력(05-C)이 함께 쓰고, 둘 다 09 처방 내역 확인과 09-B 빼기를 거친다.
+/// [app]부터 [started]까지는 간편인증에서만 쓴다. 주민등록번호는 인증 요청과 완료에 한 번씩
+/// 보내야 해서 흐름이 끝날 때까지만 들고 있다.
+///
+/// 파일 이름이 easy_auth_flow.dart인 것은 이 상자가 간편인증에서 시작했기 때문이다(옮기면 촬영 코드의
+/// import와 부딪혀서 그대로 둠).
+class PrescriptionImportDraft {
+  const PrescriptionImportDraft({
     this.fromOnboarding = false,
     this.app,
     this.userName = '',
@@ -40,14 +45,14 @@ class EasyAuthDraft {
   /// 05-C 직접 입력으로 만든 처방을 09에 올렸으면 true. 09 문구와 다음 화면(09-D)이 달라진다.
   final bool manual;
 
-  EasyAuthDraft copyWith({
+  PrescriptionImportDraft copyWith({
     EasyAuthApp? app,
     String? userName,
     String? phoneNumber,
     String? identity,
     EasyAuthStarted? started,
     List<Prescription>? results,
-  }) => EasyAuthDraft(
+  }) => PrescriptionImportDraft(
     fromOnboarding: fromOnboarding,
     app: app ?? this.app,
     userName: userName ?? this.userName,
@@ -59,26 +64,27 @@ class EasyAuthDraft {
   );
 }
 
-final easyAuthDraftProvider = NotifierProvider<EasyAuthFlow, EasyAuthDraft>(
-  EasyAuthFlow.new,
-);
+final prescriptionImportDraftProvider =
+    NotifierProvider<PrescriptionImportFlow, PrescriptionImportDraft>(
+      PrescriptionImportFlow.new,
+    );
 
-class EasyAuthFlow extends Notifier<EasyAuthDraft> {
+class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
   @override
-  EasyAuthDraft build() {
+  PrescriptionImportDraft build() {
     // 로그아웃하면 들고 있던 값을 버린다.
     ref.watch(sessionProvider);
-    return const EasyAuthDraft();
+    return const PrescriptionImportDraft();
   }
 
   void begin({required bool fromOnboarding}) =>
-      state = EasyAuthDraft(fromOnboarding: fromOnboarding);
+      state = PrescriptionImportDraft(fromOnboarding: fromOnboarding);
 
   /// 05-C 직접 입력으로 만든 처방을 09 처방 내역 확인에 올린다. 간편인증 값은 쓰지 않는다.
   void reviewManual(
     Prescription prescription, {
     required bool fromOnboarding,
-  }) => state = EasyAuthDraft(
+  }) => state = PrescriptionImportDraft(
     fromOnboarding: fromOnboarding,
     results: [prescription],
     manual: true,
@@ -99,7 +105,7 @@ class EasyAuthFlow extends Notifier<EasyAuthDraft> {
   );
 
   /// 불러오기가 끝나면 주민등록번호는 바로 지운다.
-  void completed(List<Prescription> results) => state = EasyAuthDraft(
+  void completed(List<Prescription> results) => state = PrescriptionImportDraft(
     fromOnboarding: state.fromOnboarding,
     app: state.app,
     results: results,
@@ -125,7 +131,7 @@ class EasyAuthFlow extends Notifier<EasyAuthDraft> {
     );
   }
 
-  void clear() => state = const EasyAuthDraft();
+  void clear() => state = const PrescriptionImportDraft();
 }
 
 /// 이번 실행에서 불러와 확인한 처방. 서버 저장 API가 없어 앱이 켜져 있는 동안만 보인다.

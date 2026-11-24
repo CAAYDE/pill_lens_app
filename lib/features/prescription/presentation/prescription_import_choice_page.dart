@@ -51,7 +51,7 @@ class _PrescriptionImportChoicePageState
     switch (_selected) {
       case PrescriptionImportMethod.easyAuth:
         ref
-            .read(easyAuthDraftProvider.notifier)
+            .read(prescriptionImportDraftProvider.notifier)
             .begin(fromOnboarding: !_adding);
         context.pushNamed(Routes.easyAuthConsent);
       case PrescriptionImportMethod.none:

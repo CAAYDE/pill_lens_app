@@ -24,7 +24,7 @@ final prescriptionProvider = FutureProvider.family<Prescription?, String>((
   ref,
   id,
 ) {
-  final pending = ref.watch(easyAuthDraftProvider).results;
+  final pending = ref.watch(prescriptionImportDraftProvider).results;
   final imported = ref.watch(sessionPrescriptionsProvider);
   for (final item in [...pending, ...imported]) {
     if (item.id == id) return item;

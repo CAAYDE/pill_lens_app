@@ -73,7 +73,7 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
     });
     if (_phoneError != null || _identityError != null) return;
 
-    final draft = ref.read(easyAuthDraftProvider);
+    final draft = ref.read(prescriptionImportDraftProvider);
     setState(() => _busy = true);
     try {
       final started = await ref
@@ -85,7 +85,7 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
             phoneNumber: phone,
           );
       ref
-          .read(easyAuthDraftProvider.notifier)
+          .read(prescriptionImportDraftProvider.notifier)
           .requested(
             userName: _name.text.trim(),
             phoneNumber: phone,
@@ -118,7 +118,9 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
 
   @override
   Widget build(BuildContext context) {
-    final app = ref.watch(easyAuthDraftProvider.select((draft) => draft.app));
+    final app = ref.watch(
+      prescriptionImportDraftProvider.select((draft) => draft.app),
+    );
     final muted = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: AppColors.textSecondary);
     return AutofillGroup(

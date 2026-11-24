@@ -86,7 +86,7 @@ class _DrugSearchPageState extends ConsumerState<DrugSearchPage> {
       ],
     );
     ref
-        .read(easyAuthDraftProvider.notifier)
+        .read(prescriptionImportDraftProvider.notifier)
         .reviewManual(prescription, fromOnboarding: widget.fromOnboarding);
     context.pushNamed(Routes.importReview);
   }

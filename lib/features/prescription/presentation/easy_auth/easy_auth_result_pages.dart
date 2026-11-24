@@ -77,7 +77,7 @@ class ImportReviewPage extends ConsumerWidget {
   const ImportReviewPage({super.key});
 
   Future<void> _confirmManual(BuildContext context, WidgetRef ref) async {
-    final draft = ref.read(easyAuthDraftProvider);
+    final draft = ref.read(prescriptionImportDraftProvider);
     if (draft.results.isEmpty) {
       // 09-B에서 모두 뺐으면 등록할 것이 없어 05-C로 돌아간다.
       Navigator.maybePop(context);
@@ -98,12 +98,12 @@ class ImportReviewPage extends ConsumerWidget {
     if (added != null) {
       ref.read(sessionPrescriptionsProvider.notifier).addAll([added]);
     }
-    ref.read(easyAuthDraftProvider.notifier).clear();
+    ref.read(prescriptionImportDraftProvider.notifier).clear();
     context.goNamed(Routes.prescriptionAdded, extra: result);
   }
 
   void _confirm(BuildContext context, WidgetRef ref) {
-    final draft = ref.read(easyAuthDraftProvider);
+    final draft = ref.read(prescriptionImportDraftProvider);
     if (draft.manual) {
       _confirmManual(context, ref);
       return;
@@ -124,10 +124,10 @@ class ImportReviewPage extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final results = ref.watch(
-      easyAuthDraftProvider.select((draft) => draft.results),
+      prescriptionImportDraftProvider.select((draft) => draft.results),
     );
     final manual = ref.watch(
-      easyAuthDraftProvider.select((draft) => draft.manual),
+      prescriptionImportDraftProvider.select((draft) => draft.manual),
     );
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
@@ -279,7 +279,9 @@ class ImportReviewDetailPage extends ConsumerWidget {
     );
     if (!confirmed || !context.mounted) return;
     final lastDrug = prescription.drugs.length == 1;
-    ref.read(easyAuthDraftProvider.notifier).removeDrug(prescription.id, index);
+    ref
+        .read(prescriptionImportDraftProvider.notifier)
+        .removeDrug(prescription.id, index);
     // 약이 하나도 안 남으면 처방도 빠지니 09로 돌아간다.
     if (lastDrug) context.pop();
   }
@@ -289,7 +291,7 @@ class ImportReviewDetailPage extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final prescription = ref
-        .watch(easyAuthDraftProvider.select((draft) => draft.results))
+        .watch(prescriptionImportDraftProvider.select((draft) => draft.results))
         .where((item) => item.id == id)
         .firstOrNull;
 
@@ -470,7 +472,7 @@ class ShootingGuidePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final results = ref.watch(
-      easyAuthDraftProvider.select((draft) => draft.results),
+      prescriptionImportDraftProvider.select((draft) => draft.results),
     );
     final drugCount = results.fold<int>(
       0,
@@ -478,7 +480,7 @@ class ShootingGuidePage extends ConsumerWidget {
     );
 
     void goHome() {
-      ref.read(easyAuthDraftProvider.notifier).clear();
+      ref.read(prescriptionImportDraftProvider.notifier).clear();
       context.goNamed(Routes.home);
     }
 
