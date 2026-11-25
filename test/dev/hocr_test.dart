@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilllens/dev/ocr_lab/hocr.dart';
 import 'package:pilllens/dev/ocr_lab/ocr_preprocess.dart';
@@ -44,31 +46,48 @@ void main() {
     expect(parseHocr(''), isEmpty);
   });
 
-  group('색 행렬', () {
-    // 행렬을 한 픽셀에 적용한다(0~255).
-    List<double> apply(List<double> m, List<double> rgb) => [
-      for (var row = 0; row < 3; row++)
-        m[row * 5] * rgb[0] +
-            m[row * 5 + 1] * rgb[1] +
-            m[row * 5 + 2] * rgb[2] +
-            m[row * 5 + 4],
-    ];
+  group('대비', () {
+    test('가운데 회색은 그대로, 양 끝은 0과 255로 자른다', () {
+      expect(adjustContrast(128, 2), 128);
+      expect(adjustContrast(60, 2), 0, reason: '2 * (60 - 128) + 128 = -8');
+      expect(adjustContrast(200, 2), 255);
+      expect(adjustContrast(77, 1), 77);
+    });
+  });
 
-    test('대비 1.0, 컬러는 그대로', () {
-      final m = colorMatrix(
-        const OcrPreprocessOptions(grayscale: false, contrast: 1.0),
-      );
-      expect(apply(m, [10, 128, 250]), [10, 128, 250]);
+  group('BMP', () {
+    // 3x2 RGBA: 윗줄 빨강, 초록, 파랑 / 아랫줄 흰색, 검정, 회색(128).
+    final rgba = Uint8List.fromList([
+      255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, //
+      255, 255, 255, 255, 0, 0, 0, 255, 128, 128, 128, 255, //
+    ]);
+
+    int u32(Uint8List b, int at) =>
+        ByteData.sublistView(b).getUint32(at, Endian.little);
+
+    test('흑백은 8비트 팔레트, 행은 4바이트로 맞추고 아래 행부터', () {
+      final bmp = encodeAdjustedBmp(rgba, 3, 2, grayscale: true, contrast: 1);
+      const offset = 14 + 40 + 1024;
+      expect(String.fromCharCodes(bmp.sublist(0, 2)), 'BM');
+      expect(u32(bmp, 2), bmp.length);
+      expect(u32(bmp, 10), offset);
+      expect(ByteData.sublistView(bmp).getUint16(28, Endian.little), 8);
+      expect(bmp.length, offset + 4 * 2, reason: '한 행 3바이트를 4로 채움');
+      // 첫 저장 행 = 아랫줄(흰, 검, 회).
+      expect(bmp.sublist(offset, offset + 3), [255, 0, 128]);
+      // 둘째 저장 행 = 윗줄. 빨강 76, 초록 149, 파랑 28 근처.
+      expect(bmp[offset + 4], closeTo(76, 1));
+      expect(bmp[offset + 5], closeTo(149, 1));
+      expect(bmp[offset + 6], closeTo(28, 1));
     });
 
-    test('흑백은 세 채널이 같고, 대비를 올리면 가운데 회색은 그대로', () {
-      final m = colorMatrix(const OcrPreprocessOptions(contrast: 2.0));
-      final gray = apply(m, [128, 128, 128]);
-      expect(gray[0], closeTo(128, 0.01));
-      final dark = apply(m, [60, 60, 60]);
-      expect(dark[0], closeTo(-8, 0.01), reason: '2 * 60 - 128, 화면에서는 0으로 잘린다');
-      expect(dark[0], dark[1]);
-      expect(dark[1], dark[2]);
+    test('컬러는 24비트 BGR', () {
+      final bmp = encodeAdjustedBmp(rgba, 3, 2, grayscale: false, contrast: 1);
+      const offset = 14 + 40;
+      expect(ByteData.sublistView(bmp).getUint16(28, Endian.little), 24);
+      expect(bmp.length, offset + 12 * 2);
+      // 둘째 저장 행(윗줄) 첫 픽셀 빨강 = B0 G0 R255.
+      expect(bmp.sublist(offset + 12, offset + 15), [0, 0, 255]);
     });
   });
 }

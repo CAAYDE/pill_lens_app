@@ -39,7 +39,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
   String? _sourcePath;
   String _language = 'kor+eng';
   OcrEngineChoice _engine = OcrEngineChoice.tesseract;
-  int? _shortSide;
+  int _shortSide = 2000;
   bool _grayscale = true;
   double _contrast = 1.5;
   bool _sortByPosition = false;
@@ -49,6 +49,13 @@ class _OcrLabPageState extends State<OcrLabPage> {
   String? _error;
 
   bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    // 실패해도 OCR을 돌릴 때 다시 하니 여기서는 조용히 넘긴다.
+    warmUpOcr().ignore();
+  }
 
   @override
   void dispose() {
@@ -112,6 +119,8 @@ class _OcrLabPageState extends State<OcrLabPage> {
         );
       });
       if (previous != null) _deleteQuietly(previous);
+      // 지난 결과 사진이 메모리에 남지 않게.
+      PaintingBinding.instance.imageCache.clear();
     } on PlatformException catch (e) {
       // 플러그인 코드(BUSY, INIT_ERROR, tessdata-*)만 보인다. 메시지에 경로가 들어 있을 수 있다.
       if (mounted) setState(() => _error = 'OCR 실패: ${e.code}');
@@ -125,7 +134,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
   String _settingsLabel() => [
     if (_isIos) _engine.label,
     _language,
-    _shortSide == null ? '원본 크기' : '짧은 변 $_shortSide',
+    '짧은 변 $_shortSide',
     if (_grayscale) '흑백',
     '대비 $_contrast',
   ].join(', ');
@@ -184,10 +193,16 @@ class _OcrLabPageState extends State<OcrLabPage> {
               const SizedBox(height: AppSpacing.s16),
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.md),
+                // 미리보기는 화면 너비만큼만 디코딩한다. 원본 그대로 두 장을 올리면
+                // M20 GPU 메모리가 모자라 화면 전체가 하얗게 된다.
                 child: Image.file(
                   File(result?.image.path ?? path),
                   height: 220,
                   fit: BoxFit.contain,
+                  cacheWidth:
+                      (MediaQuery.sizeOf(context).width *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
                 ),
               ),
               if (result != null)
@@ -218,14 +233,15 @@ class _OcrLabPageState extends State<OcrLabPage> {
                     options: const {'kor+eng': '한국어+영어', 'kor': '한국어만'},
                     onChanged: (v) => setState(() => _language = v),
                   ),
-                  _Choice<int?>(
-                    label: '크기',
+                  // 원본(1300만 화소)은 M20에서 화면이 하얗게 돼서 뺐다. 3000이 상한.
+                  _Choice<int>(
+                    label: '크기(짧은 변)',
                     value: _shortSide,
                     options: const {
-                      null: '원본',
-                      3000: '짧은 변 3000',
-                      2000: '2000',
                       1500: '1500',
+                      2000: '2000',
+                      2500: '2500',
+                      3000: '3000',
                     },
                     onChanged: (v) => setState(() => _shortSide = v),
                   ),

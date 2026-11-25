@@ -38,6 +38,12 @@ bool get hocrSupported =>
 
 const _channel = MethodChannel('tesseract_ocr');
 
+/// 모델(5.8MB)을 앱 문서 폴더로 미리 복사해 둔다. 첫 OCR이 그만큼 덜 걸린다.
+Future<void> warmUpOcr() => tess_io.loadTessDataToAppDocuments(
+  TesseractOcr.TESS_DATA_CONFIG,
+  TesseractOcr.TESS_DATA_PATH,
+);
+
 Future<OcrRunResult> runOcr(
   String imagePath, {
   required String language,
