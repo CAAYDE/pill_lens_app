@@ -1,6 +1,7 @@
 // 개발용: 처방전, 약봉투 사진으로 Tesseract OCR이 얼마나 읽는지 보는 시험 화면.
 // 디버그 빌드에서만 마이페이지 맨 아래 링크로 들어온다. 05-B 화면이 아니다.
 // 결과는 화면에만 두고 파일, 로그, 서버 어디에도 남기지 않는다(처방전에 이름, 주민번호 앞자리가 있음).
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -91,21 +92,36 @@ class _OcrLabPageState extends State<OcrLabPage> {
     });
     final previous = _result?.image.path;
     try {
-      final image = await preprocessForOcr(
-        source,
-        OcrPreprocessOptions(
-          shortSide: _shortSide,
-          grayscale: _grayscale,
-          contrast: _contrast,
+      final image = await _stage(
+        '사진 손보는 중',
+        const Duration(seconds: 60),
+        () => preprocessForOcr(
+          source,
+          OcrPreprocessOptions(
+            shortSide: _shortSide,
+            grayscale: _grayscale,
+            contrast: _contrast,
+          ),
+          outDir: _outDir,
         ),
-        outDir: _outDir,
       );
-      final ocr = await runOcr(
-        image.path,
-        language: _language,
-        engine: _isIos ? _engine : OcrEngineChoice.tesseract,
+      final ocr = await _stage(
+        '글자 읽는 중',
+        const Duration(seconds: 180),
+        () => runOcr(
+          image.path,
+          language: _language,
+          engine: _isIos ? _engine : OcrEngineChoice.tesseract,
+        ),
       );
-      final lines = ocr.hocr == null ? null : parseHocr(ocr.hocr!);
+      final hocr = ocr.hocr;
+      final lines = hocr == null
+          ? null
+          : await _stage(
+              '결과 정리 중',
+              const Duration(seconds: 30),
+              () async => parseHocr(hocr),
+            );
       if (!mounted) return;
       setState(() {
         _result = _LabResult(
@@ -121,13 +137,41 @@ class _OcrLabPageState extends State<OcrLabPage> {
       if (previous != null) _deleteQuietly(previous);
       // 지난 결과 사진이 메모리에 남지 않게.
       PaintingBinding.instance.imageCache.clear();
+    } on TimeoutException {
+      if (mounted) setState(() => _error = '「$_stageLabel」에서 시간이 너무 걸려 멈췄어요');
     } on PlatformException catch (e) {
       // 플러그인 코드(BUSY, INIT_ERROR, tessdata-*)만 보인다. 메시지에 경로가 들어 있을 수 있다.
-      if (mounted) setState(() => _error = 'OCR 실패: ${e.code}');
+      if (mounted) setState(() => _error = 'OCR 실패($_stageLabel): ${e.code}');
     } on Object catch (e) {
-      if (mounted) setState(() => _error = '실패: ${e.runtimeType}');
+      if (mounted) {
+        setState(() => _error = '실패($_stageLabel): ${e.runtimeType}');
+      }
     } finally {
       if (mounted) setState(() => _running = false);
+    }
+  }
+
+  /// 지금 하고 있는 단계. 버튼 아래에 보이고, 멈추면 오류 문구에 들어간다.
+  String? _stageLabel;
+
+  /// 단계 이름과 걸린 시간만 로그에 남긴다(글자 내용은 남기지 않음).
+  Future<T> _stage<T>(
+    String label,
+    Duration limit,
+    Future<T> Function() body,
+  ) async {
+    if (mounted) setState(() => _stageLabel = label);
+    final watch = Stopwatch()..start();
+    debugPrint('[ocr_lab] $label 시작');
+    try {
+      final result = await body().timeout(limit);
+      debugPrint('[ocr_lab] $label 끝 ${watch.elapsedMilliseconds}ms');
+      return result;
+    } on Object catch (e) {
+      debugPrint(
+        '[ocr_lab] $label 실패 ${watch.elapsedMilliseconds}ms ${e.runtimeType}',
+      );
+      rethrow;
     }
   }
 
@@ -251,9 +295,8 @@ class _OcrLabPageState extends State<OcrLabPage> {
                     options: {1.0: '그대로', 1.5: '1.5배', 2.0: '2배'},
                     onChanged: (v) => setState(() => _contrast = v),
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('흑백으로 바꾸기'),
+                  _SwitchRow(
+                    title: '흑백으로 바꾸기',
                     value: _grayscale,
                     onChanged: (v) => setState(() => _grayscale = v),
                   ),
@@ -271,6 +314,14 @@ class _OcrLabPageState extends State<OcrLabPage> {
               loading: _running,
               onPressed: _sourcePath == null ? null : _run,
             ),
+            if (_running && _stageLabel != null) ...[
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                '$_stageLabel...',
+                style: muted,
+                textAlign: TextAlign.center,
+              ),
+            ],
             if (_error case final error?) ...[
               const SizedBox(height: AppSpacing.s12),
               Text(
@@ -282,7 +333,10 @@ class _OcrLabPageState extends State<OcrLabPage> {
               const SizedBox(height: AppSpacing.s20),
               _Section(
                 title: '결과',
+                // 앱 테마의 TextButton은 가로로 꽉 차서(Size.fromHeight) Row 안에서는
+                // 너비가 무한대가 된다. 여기서만 최소 크기를 풀어 준다.
                 trailing: TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
                   onPressed: () => _copy(result.text),
                   child: const Text('글자 복사'),
                 ),
@@ -293,10 +347,9 @@ class _OcrLabPageState extends State<OcrLabPage> {
                     Text(result.settings, style: muted),
                     Text(result.summary, style: textTheme.bodyMedium),
                     if (result.lines != null)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('위에서부터 줄 순서로 보기'),
-                        subtitle: const Text('표의 같은 행이 붙어 나오는지 볼 때'),
+                      _SwitchRow(
+                        title: '위에서부터 줄 순서로 보기',
+                        subtitle: '표의 같은 행이 붙어 나오는지 볼 때',
                         value: _sortByPosition,
                         onChanged: (v) => setState(() => _sortByPosition = v),
                       ),
@@ -432,6 +485,47 @@ class _Section extends StatelessWidget {
           child,
         ],
       ),
+    );
+  }
+}
+
+/// SwitchListTile은 흰 바탕 상자 안에서 경고가 나서(잉크가 가려짐) 직접 만든다.
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      spacing: AppSpacing.s12,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: textTheme.bodyLarge),
+              if (subtitle case final subtitle?)
+                Text(
+                  subtitle,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Switch(value: value, onChanged: onChanged),
+      ],
     );
   }
 }
