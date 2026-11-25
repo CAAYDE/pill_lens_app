@@ -45,6 +45,7 @@ dependencies:
   flutter_image_compress: ^2.5.1
   camera: ^0.12.2
   image_picker: ^1.2.4
+  tesseract_ocr: ^0.6.0
 
 dev_dependencies:
   flutter_test:
@@ -71,6 +72,9 @@ flutter:
   assets:
     - assets/images/app_logo.png
     - assets/icons/
+    # 처방전 OCR(Tesseract) 모델. 플러그인이 이 두 경로를 고정으로 읽는다.
+    - assets/tessdata_config.json
+    - assets/tessdata/
 
   fonts:
     - family: IBMPlexSansKR

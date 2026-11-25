@@ -1,0 +1,72 @@
+// 개발용: tesseract_ocr 플러그인 호출을 한곳에 모은다.
+// 05-B를 만들 때 이 파일을 lib/features 쪽 Repository로 옮길 수 있게 화면과 떼어 둔다.
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:tesseract_ocr/ocr_engine_config.dart';
+// hOCR은 Dart API에 없어서 플러그인 내부 함수로 모델 경로를 받는다(0.6.0 기준).
+// ignore: implementation_imports
+import 'package:tesseract_ocr/src/io_helper.dart' as tess_io;
+import 'package:tesseract_ocr/tesseract_ocr.dart';
+
+enum OcrEngineChoice {
+  tesseract('Tesseract'),
+
+  /// iOS만. 플러그인이 iOS 16부터 언어 자동 감지로 돌린다.
+  vision('Apple Vision');
+
+  const OcrEngineChoice(this.label);
+  final String label;
+}
+
+class OcrRunResult {
+  const OcrRunResult({
+    required this.text,
+    required this.hocr,
+    required this.elapsed,
+  });
+
+  final String text;
+
+  /// Android Tesseract에서만 받는다. 그 밖에는 null.
+  final String? hocr;
+  final Duration elapsed;
+}
+
+/// Android 플러그인은 hOCR을 숨은 메서드로 지원한다. iOS는 없다.
+bool get hocrSupported =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+const _channel = MethodChannel('tesseract_ocr');
+
+Future<OcrRunResult> runOcr(
+  String imagePath, {
+  required String language,
+  required OcrEngineChoice engine,
+  bool withHocr = true,
+}) async {
+  final watch = Stopwatch()..start();
+  if (engine == OcrEngineChoice.tesseract && withHocr && hocrSupported) {
+    // hOCR에 글자도 다 들어 있어서 한 번만 돌리고 글자는 hOCR에서 뽑는다.
+    final tessData = await tess_io.loadTessDataToAppDocuments(
+      TesseractOcr.TESS_DATA_CONFIG,
+      TesseractOcr.TESS_DATA_PATH,
+    );
+    final hocr = await _channel.invokeMethod<String>('extractHocr', {
+      'imagePath': imagePath,
+      'tessData': tessData,
+      'language': language,
+    });
+    return OcrRunResult(text: '', hocr: hocr ?? '', elapsed: watch.elapsed);
+  }
+  final text = await TesseractOcr.extractText(
+    imagePath,
+    config: OCRConfig(
+      language: language,
+      engine: switch (engine) {
+        OcrEngineChoice.tesseract => OCREngine.tesseract,
+        OcrEngineChoice.vision => OCREngine.vision,
+      },
+    ),
+  );
+  return OcrRunResult(text: text, hocr: null, elapsed: watch.elapsed);
+}

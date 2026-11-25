@@ -1,4 +1,5 @@
 // 화면 3 마이페이지, 3-2 로그아웃 확인, 3-3 회원 탈퇴 확인
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -11,6 +12,7 @@ import '../../../core/storage/app_prefs.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_toast.dart';
+import '../../../dev/ocr_lab/ocr_lab_page.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../../prescription/presentation/prescription_providers.dart';
@@ -154,6 +156,14 @@ class _MyPageState extends ConsumerState<MyPage> {
                     _UnderlineLink(label: '회원 탈퇴', onTap: _withdraw),
                   ],
                 ),
+                // 개발용 시험 화면. 릴리스 빌드에서는 kDebugMode가 false라 코드째 빠진다.
+                if (kDebugMode) ...[
+                  const SizedBox(height: AppSpacing.s32),
+                  _UnderlineLink(
+                    label: '개발: OCR 시험',
+                    onTap: () => OcrLabPage.open(context),
+                  ),
+                ],
               ],
             ),
           ),

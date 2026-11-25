@@ -1,0 +1,458 @@
+// 개발용: 처방전, 약봉투 사진으로 Tesseract OCR이 얼마나 읽는지 보는 시험 화면.
+// 디버그 빌드에서만 마이페이지 맨 아래 링크로 들어온다. 05-B 화면이 아니다.
+// 결과는 화면에만 두고 파일, 로그, 서버 어디에도 남기지 않는다(처방전에 이름, 주민번호 앞자리가 있음).
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../app/theme/app_colors.dart';
+import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_header.dart';
+import '../../core/widgets/app_toast.dart';
+import 'hocr.dart';
+import 'ocr_preprocess.dart';
+import 'ocr_runner.dart';
+
+/// 이 점수 밑의 단어는 주황으로 표시한다(x_wconf 0~100).
+const _lowConfidence = 60;
+
+class OcrLabPage extends StatefulWidget {
+  const OcrLabPage({super.key});
+
+  /// 마이페이지에서 부른다. 릴리스 빌드에서는 아무것도 하지 않는다.
+  static void open(BuildContext context) {
+    if (!kDebugMode) return;
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const OcrLabPage()));
+  }
+
+  @override
+  State<OcrLabPage> createState() => _OcrLabPageState();
+}
+
+class _OcrLabPageState extends State<OcrLabPage> {
+  final _outDir = Directory.systemTemp.createTempSync('ocr_lab_');
+
+  String? _sourcePath;
+  String _language = 'kor+eng';
+  OcrEngineChoice _engine = OcrEngineChoice.tesseract;
+  int? _shortSide;
+  bool _grayscale = true;
+  double _contrast = 1.5;
+  bool _sortByPosition = false;
+
+  bool _running = false;
+  _LabResult? _result;
+  String? _error;
+
+  bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void dispose() {
+    // 손본 사진도 처방전이라 화면을 나가면 지운다.
+    try {
+      _outDir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // 이미 없으면 그만.
+    }
+    super.dispose();
+  }
+
+  Future<void> _pick(ImageSource source) async {
+    try {
+      final file = await ImagePicker().pickImage(source: source);
+      if (file == null || !mounted) return;
+      setState(() {
+        _sourcePath = file.path;
+        _result = null;
+        _error = null;
+      });
+    } on Exception {
+      if (mounted) showAppToast(context, '사진을 가져오지 못했어요');
+    }
+  }
+
+  Future<void> _run() async {
+    final source = _sourcePath;
+    if (source == null || _running) return;
+    setState(() {
+      _running = true;
+      _error = null;
+    });
+    final previous = _result?.image.path;
+    try {
+      final image = await preprocessForOcr(
+        source,
+        OcrPreprocessOptions(
+          shortSide: _shortSide,
+          grayscale: _grayscale,
+          contrast: _contrast,
+        ),
+        outDir: _outDir,
+      );
+      final ocr = await runOcr(
+        image.path,
+        language: _language,
+        engine: _isIos ? _engine : OcrEngineChoice.tesseract,
+      );
+      final lines = ocr.hocr == null ? null : parseHocr(ocr.hocr!);
+      if (!mounted) return;
+      setState(() {
+        _result = _LabResult(
+          image: image,
+          ocrElapsed: ocr.elapsed,
+          text: lines == null
+              ? ocr.text
+              : lines.map((line) => line.text).join('\n'),
+          lines: lines,
+          settings: _settingsLabel(),
+        );
+      });
+      if (previous != null) _deleteQuietly(previous);
+    } on PlatformException catch (e) {
+      // 플러그인 코드(BUSY, INIT_ERROR, tessdata-*)만 보인다. 메시지에 경로가 들어 있을 수 있다.
+      if (mounted) setState(() => _error = 'OCR 실패: ${e.code}');
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '실패: ${e.runtimeType}');
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  String _settingsLabel() => [
+    if (_isIos) _engine.label,
+    _language,
+    _shortSide == null ? '원본 크기' : '짧은 변 $_shortSide',
+    if (_grayscale) '흑백',
+    '대비 $_contrast',
+  ].join(', ');
+
+  void _deleteQuietly(String path) {
+    try {
+      File(path).deleteSync();
+    } on FileSystemException {
+      // 무시.
+    }
+  }
+
+  Future<void> _copy(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) showAppToast(context, '복사했어요. 처방전 글자라 붙여넣은 뒤 지워 주세요');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
+    final result = _result;
+    return Scaffold(
+      backgroundColor: AppColors.bgPage,
+      appBar: const AppHeader(title: 'OCR 시험 (개발용)', bordered: true),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.s20),
+          children: [
+            Text('디버그 빌드에서만 보여요. 결과는 이 화면에만 있고 저장하지 않아요.', style: muted),
+            const SizedBox(height: AppSpacing.s16),
+            Row(
+              spacing: AppSpacing.s12,
+              children: [
+                Expanded(
+                  child: AppButton(
+                    label: '앨범에서 고르기',
+                    kind: AppButtonKind.secondary,
+                    onPressed: _running
+                        ? null
+                        : () => _pick(ImageSource.gallery),
+                  ),
+                ),
+                Expanded(
+                  child: AppButton(
+                    label: '찍기',
+                    kind: AppButtonKind.secondary,
+                    onPressed: _running
+                        ? null
+                        : () => _pick(ImageSource.camera),
+                  ),
+                ),
+              ],
+            ),
+            if (_sourcePath case final path?) ...[
+              const SizedBox(height: AppSpacing.s16),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                child: Image.file(
+                  File(result?.image.path ?? path),
+                  height: 220,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              if (result != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.s4),
+                  child: Text('OCR에 넣은 사진', style: muted),
+                ),
+            ],
+            const SizedBox(height: AppSpacing.s20),
+            _Section(
+              title: '설정',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.s12,
+                children: [
+                  if (_isIos)
+                    _Choice<OcrEngineChoice>(
+                      label: '엔진',
+                      value: _engine,
+                      options: {
+                        for (final e in OcrEngineChoice.values) e: e.label,
+                      },
+                      onChanged: (v) => setState(() => _engine = v),
+                    ),
+                  _Choice<String>(
+                    label: '언어',
+                    value: _language,
+                    options: const {'kor+eng': '한국어+영어', 'kor': '한국어만'},
+                    onChanged: (v) => setState(() => _language = v),
+                  ),
+                  _Choice<int?>(
+                    label: '크기',
+                    value: _shortSide,
+                    options: const {
+                      null: '원본',
+                      3000: '짧은 변 3000',
+                      2000: '2000',
+                      1500: '1500',
+                    },
+                    onChanged: (v) => setState(() => _shortSide = v),
+                  ),
+                  _Choice<double>(
+                    label: '대비',
+                    value: _contrast,
+                    options: {1.0: '그대로', 1.5: '1.5배', 2.0: '2배'},
+                    onChanged: (v) => setState(() => _contrast = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('흑백으로 바꾸기'),
+                    value: _grayscale,
+                    onChanged: (v) => setState(() => _grayscale = v),
+                  ),
+                  if (!hocrSupported)
+                    Text(
+                      '이 기기에서는 단어 위치와 점수를 받을 수 없어요(Android만).',
+                      style: muted,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            AppButton(
+              label: _sourcePath == null ? '사진을 먼저 골라 주세요' : 'OCR 돌리기',
+              loading: _running,
+              onPressed: _sourcePath == null ? null : _run,
+            ),
+            if (_error case final error?) ...[
+              const SizedBox(height: AppSpacing.s12),
+              Text(
+                error,
+                style: textTheme.bodyMedium?.copyWith(color: AppColors.error),
+              ),
+            ],
+            if (result != null) ...[
+              const SizedBox(height: AppSpacing.s20),
+              _Section(
+                title: '결과',
+                trailing: TextButton(
+                  onPressed: () => _copy(result.text),
+                  child: const Text('글자 복사'),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.s8,
+                  children: [
+                    Text(result.settings, style: muted),
+                    Text(result.summary, style: textTheme.bodyMedium),
+                    if (result.lines != null)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('위에서부터 줄 순서로 보기'),
+                        subtitle: const Text('표의 같은 행이 붙어 나오는지 볼 때'),
+                        value: _sortByPosition,
+                        onChanged: (v) => setState(() => _sortByPosition = v),
+                      ),
+                    const Divider(color: AppColors.lineDefault),
+                    if (result.lines case final lines?)
+                      for (final line in _ordered(lines)) _LineView(line: line)
+                    else
+                      SelectableText(
+                        result.text.isEmpty ? '(읽은 글자 없음)' : result.text,
+                        style: textTheme.bodyMedium,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<HocrLine> _ordered(List<HocrLine> lines) {
+    if (!_sortByPosition) return lines;
+    return [...lines]..sort((a, b) {
+      final dy = a.box.center.dy - b.box.center.dy;
+      // 줄 높이 절반 안쪽이면 같은 행으로 보고 왼쪽부터.
+      if (dy.abs() < a.box.height / 2) return a.box.left.compareTo(b.box.left);
+      return dy.sign.toInt();
+    });
+  }
+}
+
+class _LabResult {
+  const _LabResult({
+    required this.image,
+    required this.ocrElapsed,
+    required this.text,
+    required this.lines,
+    required this.settings,
+  });
+
+  final PreprocessedImage image;
+  final Duration ocrElapsed;
+  final String text;
+  final List<HocrLine>? lines;
+  final String settings;
+
+  String get summary {
+    final parts = [
+      '${image.width}x${image.height}',
+      '전처리 ${image.elapsed.inMilliseconds}ms',
+      'OCR ${ocrElapsed.inMilliseconds}ms',
+    ];
+    if (lines case final lines?) {
+      final scores = [
+        for (final line in lines)
+          for (final word in line.words) ?word.confidence,
+      ];
+      parts.add('줄 ${lines.length}개, 단어 ${scores.length}개');
+      if (scores.isNotEmpty) {
+        final mean = scores.reduce((a, b) => a + b) / scores.length;
+        final low = scores.where((c) => c < _lowConfidence).length;
+        parts.add('평균 점수 ${mean.toStringAsFixed(0)}, $_lowConfidence 미만 $low개');
+      }
+    }
+    return parts.join(' / ');
+  }
+}
+
+class _LineView extends StatelessWidget {
+  const _LineView({required this.line});
+
+  final HocrLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: SelectableText.rich(
+        TextSpan(
+          children: [
+            for (final (i, word) in line.words.indexed) ...[
+              if (i > 0 && line.hasSpaceBefore(i)) const TextSpan(text: ' '),
+              TextSpan(
+                text: word.text,
+                style: (word.confidence ?? 100) < _lowConfidence
+                    ? style.copyWith(
+                        color: AppColors.caution,
+                        decoration: TextDecoration.underline,
+                      )
+                    : style,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.trailing});
+
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s16),
+      decoration: BoxDecoration(
+        color: AppColors.bgSurface,
+        border: Border.all(color: AppColors.lineDefault),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _Choice<T> extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String label;
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.s4,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.labelMedium),
+        Wrap(
+          spacing: AppSpacing.s8,
+          runSpacing: AppSpacing.s4,
+          children: [
+            for (final MapEntry(:key, value: text) in options.entries)
+              ChoiceChip(
+                label: Text(text),
+                selected: key == value,
+                onSelected: (_) => onChanged(key),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
