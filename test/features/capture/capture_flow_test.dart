@@ -69,6 +69,11 @@ class _Catalog implements CatalogRepository {
   @override
   Future<CatalogDrug> fetchDrug(String itemSeq) async =>
       CatalogDrug(itemSeq: itemSeq, name: '약', className: '해열.진통.소염제');
+
+  /// 촬영 흐름에서는 검색을 쓰지 않는다(#13에서 인터페이스에 추가됨).
+  @override
+  Future<List<CatalogSearchItem>> search(String name, {int size = 20}) async =>
+      const [];
 }
 
 CandidateDrug _drug(String seq, String name) =>
