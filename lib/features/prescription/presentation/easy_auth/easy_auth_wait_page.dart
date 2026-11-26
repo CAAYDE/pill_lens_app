@@ -68,7 +68,7 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
 
   /// 남은 시간을 세고 완료 호출을 시작한다. 시간은 Timer로 세서 테스트에서도 앞당길 수 있다.
   void _begin() {
-    final started = ref.read(easyAuthDraftProvider).started;
+    final started = ref.read(prescriptionImportDraftProvider).started;
     _limit = started?.expiresInSeconds ?? 270;
     _elapsed = 0;
     _stopped = false;
@@ -90,7 +90,7 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
 
   Future<void> _poll() async {
     if (_stopped || !mounted) return;
-    final draft = ref.read(easyAuthDraftProvider);
+    final draft = ref.read(prescriptionImportDraftProvider);
     final started = draft.started;
     if (started == null) return;
     _polling = true;
@@ -101,7 +101,7 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
       if (_stopped || !mounted) return;
       _stopped = true;
       _ticker?.cancel();
-      ref.read(easyAuthDraftProvider.notifier).completed(results);
+      ref.read(prescriptionImportDraftProvider.notifier).completed(results);
       context.pushReplacementNamed(Routes.importReview);
     } on ApiException catch (exception) {
       if (_stopped || !mounted) return;
@@ -130,7 +130,7 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
 
   /// 08-a 「다시 요청」. 들고 있는 정보로 인증 요청을 새로 보낸다.
   Future<void> _restart() async {
-    final draft = ref.read(easyAuthDraftProvider);
+    final draft = ref.read(prescriptionImportDraftProvider);
     setState(() => _restarting = true);
     try {
       final started = await ref
@@ -142,7 +142,7 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
             phoneNumber: draft.phoneNumber,
           );
       ref
-          .read(easyAuthDraftProvider.notifier)
+          .read(prescriptionImportDraftProvider.notifier)
           .requested(
             userName: draft.userName,
             phoneNumber: draft.phoneNumber,
@@ -168,7 +168,9 @@ class _EasyAuthWaitPageState extends ConsumerState<EasyAuthWaitPage> {
   @override
   Widget build(BuildContext context) {
     final app =
-        ref.watch(easyAuthDraftProvider.select((draft) => draft.app)) ??
+        ref.watch(
+          prescriptionImportDraftProvider.select((draft) => draft.app),
+        ) ??
         EasyAuthApp.kakao;
     return switch (_stage) {
       _WaitStage.requested => _requested(context, app),

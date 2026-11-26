@@ -111,3 +111,60 @@ class CatalogDrug {
     return strengths.join(', ');
   }
 }
+
+/// 판매 상태(#38, #48, #79). 서버가 새 값을 보내면 [unknown]으로 받는다.
+enum SaleStatus {
+  normal('NORMAL'),
+  expired('EXPIRED'),
+  exportOnly('EXPORT_ONLY'),
+  discontinued('DISCONTINUED'),
+  withdrawn('WITHDRAWN'),
+  cancelled('CANCELLED'),
+  unknown('UNKNOWN');
+
+  const SaleStatus(this.wire);
+
+  final String wire;
+
+  static SaleStatus fromWire(String? wire) => wire == null
+      ? normal
+      : values.firstWhere((value) => value.wire == wire, orElse: () => unknown);
+
+  /// 화면 태그. 「판매 중」은 보이지 않고, 팔지 않는 네 가지는 「판매 중단」 하나로 묶는다
+  /// (#79 지호, 서우님 의견: NORMAL 생략, 화면에서 묶기).
+  String? get tagLabel => switch (this) {
+    normal => null,
+    exportOnly => '수출용',
+    unknown => '허가 정보 없음',
+    expired || discontinued || withdrawn || cancelled => '판매 중단',
+  };
+}
+
+/// 약품명 검색 결과 1건(05-C). 함량을 이름에서 떼지 않는다(#71).
+class CatalogSearchItem {
+  const CatalogSearchItem({
+    required this.itemSeq,
+    required this.name,
+    this.company,
+    this.formLabel,
+    this.saleStatus = SaleStatus.normal,
+    this.pill = false,
+    this.ingredients = const [],
+  });
+
+  final String itemSeq;
+
+  /// 식약처 원문(「타이레놀정500밀리그람(아세트아미노펜)」).
+  final String name;
+
+  /// 업체명. 이름이 같은 약을 가르는 데 필요해서 카드에 보인다(#71).
+  final String? company;
+
+  /// 형태 태그(「정제」, 「시럽·물약」). 서버 문구를 그대로 쓴다(#79).
+  final String? formLabel;
+  final SaleStatus saleStatus;
+  final bool pill;
+
+  /// 성분명만(함량 없음).
+  final List<String> ingredients;
+}

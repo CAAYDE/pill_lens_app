@@ -39,7 +39,7 @@ class EasyAuthLayout extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final fromOnboarding = ref.watch(
-      easyAuthDraftProvider.select((draft) => draft.fromOnboarding),
+      prescriptionImportDraftProvider.select((draft) => draft.fromOnboarding),
     );
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
@@ -159,8 +159,10 @@ class ServiceInfoBox extends StatelessWidget {
 /// 간편인증 흐름을 그만두고 나간다.
 /// 가입 직후면 1 홈으로, 05-M 처방 추가에서 왔으면 05-M을 연 화면으로 돌아간다.
 void leaveEasyAuth(BuildContext context, WidgetRef ref) {
-  final fromOnboarding = ref.read(easyAuthDraftProvider).fromOnboarding;
-  ref.read(easyAuthDraftProvider.notifier).clear();
+  final fromOnboarding = ref
+      .read(prescriptionImportDraftProvider)
+      .fromOnboarding;
+  ref.read(prescriptionImportDraftProvider.notifier).clear();
   if (fromOnboarding) {
     context.goNamed(Routes.home);
     return;

@@ -112,6 +112,10 @@ class _FakeCatalog implements CatalogRepository {
     if (drug == null) throw apiError(ApiErrorCode.catalogNotFound);
     return drug;
   }
+
+  @override
+  Future<List<CatalogSearchItem>> search(String name, {int size = 20}) async =>
+      const [];
 }
 
 Future<_FakeCatalog> _pumpApp(WidgetTester tester) async {
