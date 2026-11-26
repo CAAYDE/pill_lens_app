@@ -116,20 +116,6 @@ void main() {
     expect(find.byType(Image), findsNWidgets(4));
   });
 
-  testWidgets('연결할 화면이 없는 곳을 누르면 준비 중 토스트가 뜬다', (tester) async {
-    await _pumpHome(tester, HomeScenario.empty);
-
-    // 확인 기록 탭과 처방 카드는 화면이 생겨서 이동한다(prescription_flow_test).
-    for (final target in [find.bySemanticsLabel('촬영'), find.text('알약 촬영하기')]) {
-      await tester.tap(target);
-      await tester.pump();
-      expect(find.text(HomePage.pendingMessage), findsOneWidget);
-      ScaffoldMessenger.of(tester.element(find.byType(HomePage)))
-          .removeCurrentSnackBar();
-      await tester.pump();
-    }
-  });
-
   testWidgets('홈 탭을 누르면 아무 일도 없다', (tester) async {
     await _pumpHome(tester, HomeScenario.empty);
 

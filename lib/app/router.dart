@@ -12,6 +12,11 @@ import '../features/auth/presentation/password/password_new_page.dart';
 import '../features/auth/presentation/session_controller.dart';
 import '../features/auth/presentation/social_profile_page.dart';
 import '../features/auth/presentation/social_sign_in_service.dart';
+import '../features/capture/presentation/capture_page.dart';
+import '../features/capture/presentation/captured_pill_page.dart';
+import '../features/capture/presentation/detection_page.dart';
+import '../features/capture/presentation/identifying_page.dart';
+import '../features/capture/presentation/result_page.dart';
 import '../features/catalog/presentation/drug_info_page.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/mypage/presentation/my_page.dart';
@@ -58,6 +63,11 @@ abstract final class Routes {
   static const prescriptionDetail = '1-2-C';
   static const drugDetail = '1-2-A';
   static const drugInfo = '1-1-3';
+  static const capture = '1-1';
+  static const identifying = '1-1-1b';
+  static const detection = '1-1-1';
+  static const captureResult = '1-1-2';
+  static const capturedPill = '1-1-2a';
   static const myPage = '3';
   static const profileEdit = '3-1';
   static const passwordChange = '3-1-1';
@@ -91,6 +101,15 @@ abstract final class RoutePaths {
   static const prescriptionDetail = '/prescriptions/:id';
   static const drugDetail = '/prescriptions/:id/drugs/:index';
   static const drugInfo = '/drugs/:itemSeq';
+
+  /// extra로 다시 찍을 알약 번호(int)를 주면 「이 알만 다시 찍기」(1-1-2c).
+  static const capture = '/capture';
+  static const identifying = '/capture/identify';
+  static const detection = '/capture/detection';
+  static const captureResult = '/capture/result';
+
+  /// 1-1-2a 후보 목록, 1-1-2b 모르는 약. 번호는 1부터.
+  static const capturedPill = '/capture/result/pills/:number';
   static const home = '/home';
   static const myPage = '/mypage';
   static const profileEdit = '/mypage/profile';
@@ -297,6 +316,38 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: RoutePaths.drugInfo,
         builder: (context, state) =>
             DrugInfoPage(itemSeq: state.pathParameters['itemSeq']!),
+      ),
+      GoRoute(
+        name: Routes.capture,
+        path: RoutePaths.capture,
+        builder: (context, state) =>
+            CapturePage(retakeNumber: state.extra as int?),
+      ),
+      GoRoute(
+        name: Routes.identifying,
+        path: RoutePaths.identifying,
+        // 사진 없이 들어오면(앱을 다시 띄운 경우 등) 촬영으로 돌려보낸다.
+        redirect: (context, state) =>
+            state.extra is IdentifyArgs ? null : RoutePaths.capture,
+        builder: (context, state) =>
+            IdentifyingPage(args: state.extra! as IdentifyArgs),
+      ),
+      GoRoute(
+        name: Routes.detection,
+        path: RoutePaths.detection,
+        builder: (context, state) => const DetectionPage(),
+      ),
+      GoRoute(
+        name: Routes.captureResult,
+        path: RoutePaths.captureResult,
+        builder: (context, state) => const CaptureResultPage(),
+      ),
+      GoRoute(
+        name: Routes.capturedPill,
+        path: RoutePaths.capturedPill,
+        builder: (context, state) => CapturedPillPage(
+          number: int.tryParse(state.pathParameters['number']!) ?? -1,
+        ),
       ),
       GoRoute(
         name: Routes.records,

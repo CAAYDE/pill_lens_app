@@ -26,20 +26,25 @@ class ApiClient {
 
   /// [skipAuth]가 true면 토큰을 붙이지 않고 refresh도 하지 않는다.
   /// [receiveTimeout]은 처방 불러오기처럼 서버가 오래 기다리는 호출에만 늘린다.
+  /// [sendTimeout]은 사진처럼 큰 본문을 올릴 때 쓴다.
   Future<T> post<T>(
     String path, {
     Object? body,
+    Map<String, dynamic>? query,
     bool skipAuth = false,
     Duration? receiveTimeout,
+    Duration? sendTimeout,
     required T Function(Object? data) decode,
   }) => _send(
     decode,
     () => _dio.post<Object?>(
       path,
       data: body,
+      queryParameters: query,
       options: Options(
         extra: {AuthInterceptor.skipAuthKey: skipAuth},
         receiveTimeout: receiveTimeout,
+        sendTimeout: sendTimeout,
       ),
     ),
   );
