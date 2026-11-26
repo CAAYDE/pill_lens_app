@@ -166,7 +166,7 @@ class EasyAuthAppPage extends ConsumerWidget {
   static const _border = Color(0xFFC9CED5);
 
   void _choose(BuildContext context, WidgetRef ref, EasyAuthApp app) {
-    ref.read(easyAuthDraftProvider.notifier).chooseApp(app);
+    ref.read(prescriptionImportDraftProvider.notifier).chooseApp(app);
     context.pushNamed(Routes.easyAuthIdentity);
   }
 

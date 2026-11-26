@@ -13,3 +13,11 @@ final catalogRepositoryProvider = Provider<CatalogRepository>(
 final catalogDrugProvider = FutureProvider.family<CatalogDrug, String>(
   (ref, itemSeq) => ref.watch(catalogRepositoryProvider).fetchDrug(itemSeq),
 );
+
+/// 약품명 검색(05-C). 입력이 바뀔 때마다 새로 부르고, 화면을 떠나면 버린다.
+/// 실패하면 자동으로 다시 부르지 않고 화면의 「다시 시도」를 기다린다.
+final catalogSearchProvider = FutureProvider.autoDispose
+    .family<List<CatalogSearchItem>, String>(
+      (ref, name) => ref.watch(catalogRepositoryProvider).search(name),
+      retry: (retryCount, error) => null,
+    );

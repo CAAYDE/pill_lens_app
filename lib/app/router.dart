@@ -25,11 +25,14 @@ import '../features/mypage/presentation/profile_edit_page.dart';
 import '../features/onboarding/presentation/splash_page.dart';
 import '../features/onboarding/presentation/start_page.dart';
 import '../features/onboarding/presentation/terms_page.dart';
+import '../features/prescription/domain/manual_registration.dart';
 import '../features/prescription/presentation/drug_detail_page.dart';
 import '../features/prescription/presentation/easy_auth/easy_auth_identity_page.dart';
 import '../features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
 import '../features/prescription/presentation/easy_auth/easy_auth_start_pages.dart';
 import '../features/prescription/presentation/easy_auth/easy_auth_wait_page.dart';
+import '../features/prescription/presentation/manual/drug_search_page.dart';
+import '../features/prescription/presentation/manual/prescription_added_page.dart';
 import '../features/prescription/presentation/prescription_detail_page.dart';
 import '../features/prescription/presentation/prescription_import_choice_page.dart';
 import '../features/records/presentation/records_page.dart';
@@ -58,6 +61,8 @@ abstract final class Routes {
   static const importReview = '09';
   static const importReviewDetail = '09-B';
   static const shootingGuide = '10';
+  static const drugSearch = '05-C';
+  static const prescriptionAdded = '09-D';
   static const home = '1';
   static const records = '2';
   static const prescriptionDetail = '1-2-C';
@@ -95,6 +100,12 @@ abstract final class RoutePaths {
   static const importReview = '/prescriptions/import/review';
   static const importReviewDetail = '/prescriptions/import/review/:id';
   static const shootingGuide = '/prescriptions/import/done';
+
+  /// extra로 가입 직후 흐름인지(bool)를 받는다.
+  static const drugSearch = '/prescriptions/add/search';
+
+  /// extra로 등록 결과(PrescriptionAddResult)를 받는다.
+  static const prescriptionAdded = '/prescriptions/add/done';
 
   /// `?tab=prescription`이면 처방 내역 탭을 연다.
   static const records = '/records';
@@ -295,6 +306,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: Routes.shootingGuide,
         path: RoutePaths.shootingGuide,
         builder: (context, state) => const ShootingGuidePage(),
+      ),
+      GoRoute(
+        name: Routes.drugSearch,
+        path: RoutePaths.drugSearch,
+        builder: (context, state) =>
+            DrugSearchPage(fromOnboarding: state.extra as bool? ?? false),
+      ),
+      GoRoute(
+        name: Routes.prescriptionAdded,
+        path: RoutePaths.prescriptionAdded,
+        // 결과 없이 들어오면(앱을 다시 띄운 경우 등) 홈으로.
+        redirect: (context, state) =>
+            state.extra is PrescriptionAddResult ? null : RoutePaths.home,
+        builder: (context, state) => PrescriptionAddedPage(
+          result: state.extra! as PrescriptionAddResult,
+        ),
       ),
       // 위의 처방 경로들보다 뒤에 둬야 :id가 그 경로를 가로채지 않는다.
       GoRoute(
