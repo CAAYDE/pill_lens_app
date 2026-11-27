@@ -54,6 +54,8 @@ class _OcrLabPageState extends State<OcrLabPage> {
   String? _error;
 
   bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
+  bool get _usesTesseractLayout =>
+      hocrSupported && _engine == OcrEngineChoice.tesseract;
 
   @override
   void initState() {
@@ -97,6 +99,8 @@ class _OcrLabPageState extends State<OcrLabPage> {
     final previous = _result?.image.path;
     final settings = _settingsLabel();
     final pageMode = _pageMode;
+    final engine = _engine;
+    final language = _language;
     final retryDoses = _retryDoses;
     try {
       final image = await _stage(
@@ -118,9 +122,9 @@ class _OcrLabPageState extends State<OcrLabPage> {
         const Duration(seconds: 180),
         () => runOcr(
           image.path,
-          language: _language,
+          language: language,
           pageMode: pageMode,
-          engine: _isIos ? _engine : OcrEngineChoice.tesseract,
+          engine: engine,
         ),
       );
       final hocr = ocr.hocr;
@@ -198,9 +202,9 @@ class _OcrLabPageState extends State<OcrLabPage> {
   }
 
   String _settingsLabel() => [
-    if (_isIos) _engine.label,
-    _language,
-    if (hocrSupported) 'PSM ${_pageMode.id} (${_pageMode.label})',
+    _engine.label,
+    if (_engine != OcrEngineChoice.mlKit) _language,
+    if (_usesTesseractLayout) 'PSM ${_pageMode.id} (${_pageMode.label})',
     '짧은 변 $_shortSide',
     if (_adaptiveThreshold)
       '그림자 보정 (적응형 이진화)'
@@ -289,26 +293,32 @@ class _OcrLabPageState extends State<OcrLabPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: AppSpacing.s12,
                 children: [
-                  if (_isIos)
+                  if (_isIos || hocrSupported)
                     _Choice<OcrEngineChoice>(
                       label: '엔진',
                       value: _engine,
                       options: {
-                        for (final e in OcrEngineChoice.values) e: e.label,
+                        OcrEngineChoice.tesseract:
+                            OcrEngineChoice.tesseract.label,
+                        if (_isIos)
+                          OcrEngineChoice.vision: OcrEngineChoice.vision.label,
+                        if (hocrSupported)
+                          OcrEngineChoice.mlKit: OcrEngineChoice.mlKit.label,
                       },
                       onChanged: (v) => setState(() => _engine = v),
                     ),
-                  _Choice<String>(
-                    label: '언어',
-                    value: _language,
-                    options: const {
-                      'kor+eng': '한국어 우선',
-                      'eng+kor': '영어 우선',
-                      'kor': '한국어만',
-                    },
-                    onChanged: (v) => setState(() => _language = v),
-                  ),
-                  if (hocrSupported)
+                  if (_engine != OcrEngineChoice.mlKit)
+                    _Choice<String>(
+                      label: '언어',
+                      value: _language,
+                      options: const {
+                        'kor+eng': '한국어 우선',
+                        'eng+kor': '영어 우선',
+                        'kor': '한국어만',
+                      },
+                      onChanged: (v) => setState(() => _language = v),
+                    ),
+                  if (_usesTesseractLayout)
                     _Choice<OcrPageMode>(
                       label: '읽기 모드 (PSM)',
                       value: _pageMode,
@@ -318,7 +328,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
                       },
                       onChanged: (v) => setState(() => _pageMode = v),
                     ),
-                  if (hocrSupported)
+                  if (_usesTesseractLayout)
                     _SwitchRow(
                       title: '함량 다시 읽기 (실험)',
                       subtitle: '약품명 뒤 숫자가 깨진 부분을 한 줄로 다시 읽어요.',
@@ -356,11 +366,8 @@ class _OcrLabPageState extends State<OcrLabPage> {
                       onChanged: (v) => setState(() => _grayscale = v),
                     ),
                   ],
-                  if (!hocrSupported)
-                    Text(
-                      '이 기기에서는 단어 위치와 점수를 받을 수 없어요(Android만).',
-                      style: muted,
-                    ),
+                  if (!_usesTesseractLayout)
+                    Text('이 엔진의 결과는 텍스트로 표시해요.', style: muted),
                 ],
               ),
             ),

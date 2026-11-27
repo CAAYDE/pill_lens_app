@@ -12,7 +12,8 @@ enum OcrEngineChoice {
   tesseract('Tesseract'),
 
   /// iOS만. 플러그인이 iOS 16부터 언어 자동 감지로 돌린다.
-  vision('Apple Vision');
+  vision('Apple Vision'),
+  mlKit('ML Kit (한국어)');
 
   const OcrEngineChoice(this.label);
   final String label;
@@ -65,6 +66,12 @@ Future<OcrRunResult> runOcr(
   OcrPageMode pageMode = OcrPageMode.automatic,
 }) async {
   final watch = Stopwatch()..start();
+  if (engine == OcrEngineChoice.mlKit) {
+    final text = await _channel.invokeMethod<String>('extractMlKitText', {
+      'imagePath': imagePath,
+    });
+    return OcrRunResult(text: text ?? '', hocr: null, elapsed: watch.elapsed);
+  }
   if (engine == OcrEngineChoice.tesseract && withHocr && hocrSupported) {
     // hOCR에 글자도 다 들어 있어서 한 번만 돌리고 글자는 hOCR에서 뽑는다.
     final tessData = await tess_io.loadTessDataToAppDocuments(
@@ -86,6 +93,7 @@ Future<OcrRunResult> runOcr(
       engine: switch (engine) {
         OcrEngineChoice.tesseract => OCREngine.tesseract,
         OcrEngineChoice.vision => OCREngine.vision,
+        OcrEngineChoice.mlKit => throw StateError('ML Kit must run natively'),
       },
     ),
   );
