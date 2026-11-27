@@ -233,18 +233,35 @@ void main() {
     expect(find.text('임부금기 2등급'), findsOneWidget);
   });
 
-  testWidgets('약품 정보 더 보기로 1-1-3 약 상세에 간다', (tester) async {
+  testWidgets('1-2-A 한 화면에 카탈로그 약품 정보(효능 분류, 성분, 제조사)도 보인다', (tester) async {
     await _pumpApp(tester);
     await _openDrug(tester, '[약 이름 C]');
-    await _tap(tester, find.text('약품 정보 더 보기'));
 
-    expect(find.byType(DrugInfoPage), findsOneWidget);
-    expect(find.text('타이레놀정500밀리그람'), findsOneWidget);
-    expect(find.text('500mg'), findsOneWidget);
-    expect(find.text('일반의약품'), findsOneWidget);
+    // 1-1-3으로 넘어가는 「약품 정보 더 보기」는 없어졌다(11/25).
+    expect(find.text('약품 정보 더 보기'), findsNothing);
+    expect(find.byType(DrugInfoPage), findsNothing);
     expect(find.text('해열.진통.소염제'), findsOneWidget);
     expect(find.text('아세트아미노펜 500mg'), findsOneWidget);
     expect(find.text('한국존슨앤드존슨판매'), findsOneWidget);
+  });
+
+  testWidgets('1-2-A 카드에 전문/일반 태그, 판매 중이 아니면 회색 안내줄 (11/27)', (tester) async {
+    await _pumpApp(tester);
+    await _openDrug(tester, '[약 이름 C]');
+    expect(find.text('일반의약품'), findsOneWidget);
+    expect(find.textContaining('등록된 약이에요'), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('[약 이름 E]'));
+    expect(find.text('수출용으로 등록된 약이에요'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('[약 이름 F]'));
+    // 카탈로그와 연결되지 않은 약은 사진 자리 없이 알약 아이콘만.
+    expect(find.bySemanticsLabel('낱알 사진'), findsNothing);
+    expect(find.textContaining('등록된 약이에요'), findsNothing);
   });
 
   test('판매 중이 아니면 판매 상태 태그를 쓰고, DUR 종류를 모르면 other로 받는다', () {

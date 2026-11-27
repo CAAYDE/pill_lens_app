@@ -1,10 +1,8 @@
 // 화면 1-2-A / 2-1-A 약품 상세 정보 (처방 약 한 개)
-// 처방에 담긴 값을 보이고, 카탈로그와 연결된 약(itemSeq 있음)이면 아래에 DUR을 붙인다.
+// 처방에 담긴 값을 보이고, 카탈로그와 연결된 약(itemSeq 있음)이면 효능 분류, 제조사, DUR을 같은 화면에 붙인다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../catalog/presentation/catalog_providers.dart';
@@ -52,24 +50,34 @@ class DrugDetailPage extends ConsumerWidget {
   }
 }
 
-class _Body extends StatelessWidget {
+/// 처방 값과 카탈로그 값을 한 화면에 모은다(11/25, 옛 1-1-3 「약품 정보 더 보기」를 합침).
+class _Body extends ConsumerWidget {
   const _Body({required this.prescription, required this.drug});
 
   final Prescription prescription;
   final PrescribedDrug drug;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final dateLabel = prescription.hasPrescribedDate ? '조제일' : '등록일';
+    final seq = drug.itemSeq;
+    final catalog = seq == null ? null : ref.watch(catalogDrugProvider(seq));
+    final info = catalog?.value;
 
     final doseRows = [
       if (drug.dosePerTime != null) ('1회 복용량', drug.dosePerTime!),
       if (drug.timesPerDay != null) ('하루 복용 횟수', '${drug.timesPerDay}회'),
       if (drug.days != null) ('복용 기간', '${drug.days}일'),
     ];
+    // 성분은 카탈로그(함량 포함)를 먼저, 없으면 처방에 담긴 값.
+    final ingredients = info != null && info.ingredients.isNotEmpty
+        ? info.ingredients.map((item) => item.label).join('\n')
+        : drug.ingredients;
     final drugRows = [
-      if (drug.ingredients != null) ('성분과 함량', drug.ingredients!),
+      if (ingredients != null) ('성분과 함량', ingredients),
+      if (info?.className != null) ('효능 분류', info!.className!),
+      if (info?.company != null) ('제조사', info!.company!),
     ];
     final placeRows = [
       (dateLabel, '${formatDotDate(prescription.date)}.'),
@@ -97,7 +105,11 @@ class _Body extends StatelessWidget {
             child: Row(
               spacing: AppSpacing.s12,
               children: [
-                const PillMark(),
+                // 카탈로그와 연결된 약이면 낱알 사진(앞뒷면), 아니면 알약 아이콘(11/27).
+                if (seq != null)
+                  _PillPhoto(url: info?.imageUrl)
+                else
+                  const PillMark(),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,69 +128,149 @@ class _Body extends StatelessWidget {
                             color: AppColors.textSecondary,
                           ),
                         ),
+                      if (info?.etcOtc case final etcOtc?) _Tag(etcOtc),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+          // 판매 중이 아니면 사실만 알린다. 판매 중이면 두지 않는다(11/27).
+          if (info != null &&
+              !info.saleStatusNormal &&
+              info.saleStatusLabel != null) ...[
+            const SizedBox(height: AppSpacing.s8),
+            _SaleStatusLine(label: info.saleStatusLabel!),
+          ],
           if (doseRows.isNotEmpty) _Section(title: '복용 정보', rows: doseRows),
           if (drugRows.isNotEmpty) _Section(title: '약품 정보', rows: drugRows),
           _Section(title: '처방과 조제 정보', rows: placeRows),
           const SizedBox(height: AppSpacing.s20),
-          _CatalogPart(itemSeq: drug.itemSeq),
+          // 카탈로그와 연결된 약이면 DUR(「약사에게 확인할 항목」)을 붙인다.
+          // 연결이 안 된 약은 DUR이 「없다」가 아니라 「확인하지 못했다」고 알린다.
+          switch ((seq, catalog)) {
+            (null, _) => Text(
+              '이 약은 약 정보와 연결되지 않아 DUR 주의사항을 확인하지 못했어요. 궁금한 점은 약사에게 확인하세요.',
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            (_, AsyncData(:final value)) => DurSection(drug: value),
+            (final String seq, AsyncError(:final error)) => CatalogLoadFailed(
+              error: error,
+              onRetry: () => ref.invalidate(catalogDrugProvider(seq)),
+            ),
+            _ => const Padding(
+              padding: EdgeInsets.all(AppSpacing.s16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          },
         ],
       ),
     );
   }
 }
 
-/// 카탈로그와 연결된 약이면 DUR(「약사에게 확인할 항목」)과 약 정보 더 보기를 붙인다.
-/// 연결이 안 된 약은 DUR이 「없다」가 아니라 「확인하지 못했다」고 알린다.
-class _CatalogPart extends ConsumerWidget {
-  const _CatalogPart({required this.itemSeq});
+/// 식약처 낱알 사진은 앞면과 뒷면이 가로로 붙어 있어 2:1로 보인다. 없거나 못 받으면 알약 아이콘 자리.
+class _PillPhoto extends StatelessWidget {
+  const _PillPhoto({required this.url});
 
-  final String? itemSeq;
+  final String? url;
+
+  static const _size = Size(104, 52);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-    final seq = itemSeq;
-    if (seq == null) {
-      return Text(
-        '이 약은 약 정보와 연결되지 않아 DUR 주의사항을 확인하지 못했어요. 궁금한 점은 약사에게 확인하세요.',
-        style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
-      );
-    }
-    return switch (ref.watch(catalogDrugProvider(seq))) {
-      AsyncData(:final value) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      width: _size.width,
+      height: _size.height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: const PillMark(),
+    );
+    if (url == null) return placeholder;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Image.network(
+        url!,
+        width: _size.width,
+        height: _size.height,
+        fit: BoxFit.cover,
+        semanticLabel: '낱알 사진',
+        errorBuilder: (context, error, stackTrace) => placeholder,
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.primaryTint,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+/// 「판매 중단으로 등록된 약이에요」. 색만이 아니라 아이콘과 문구로 알린다.
+class _SaleStatusLine extends StatelessWidget {
+  const _SaleStatusLine({required this.label});
+
+  final String label;
+
+  /// 받침이 있으면 「으로」, 없거나 ㄹ 받침이면 「로」.
+  static String _withRo(String word) {
+    final last = word.runes.last;
+    if (last < 0xAC00 || last > 0xD7A3) return '$word(으)로';
+    final jong = (last - 0xAC00) % 28;
+    return jong == 0 || jong == 8 ? '$word로' : '$word으로';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s12,
+        vertical: 10,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF0F2),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Row(
+        spacing: AppSpacing.s8,
         children: [
-          DurSection(drug: value),
-          const SizedBox(height: AppSpacing.s12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => context.pushNamed(
-                Routes.drugInfo,
-                pathParameters: {'itemSeq': seq},
-              ),
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.chevron_right, size: 20),
-              label: const Text('약품 정보 더 보기'),
+          const Icon(
+            Icons.info_outline,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
+          Expanded(
+            child: Text(
+              '${_withRo(label)} 등록된 약이에요',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.textPrimary),
             ),
           ),
         ],
       ),
-      AsyncError(:final error) => CatalogLoadFailed(
-        error: error,
-        onRetry: () => ref.invalidate(catalogDrugProvider(seq)),
-      ),
-      _ => const Padding(
-        padding: EdgeInsets.all(AppSpacing.s16),
-        child: Center(child: CircularProgressIndicator()),
-      ),
-    };
+    );
   }
 }
 

@@ -35,11 +35,11 @@ class DurDetailPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: AppColors.bgPage,
         surfaceTintColor: Colors.transparent,
-        automaticallyImplyLeading: false,
-        titleSpacing: AppSpacing.s20,
-        title: Text('DUR 상세 정보', style: textTheme.titleMedium),
-        actions: [
-          TextButton(
+        // 닫기는 다른 화면의 뒤로 가기처럼 왼쪽 위에 둔다(11/25).
+        leadingWidth: 72,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: AppSpacing.s8),
+          child: TextButton(
             onPressed: () => Navigator.of(context).pop(),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.textSecondary,
@@ -47,8 +47,9 @@ class DurDetailPage extends StatelessWidget {
             ),
             child: const Text('닫기'),
           ),
-          const SizedBox(width: AppSpacing.s8),
-        ],
+        ),
+        titleSpacing: 0,
+        title: Text('DUR 상세 정보', style: textTheme.titleMedium),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
