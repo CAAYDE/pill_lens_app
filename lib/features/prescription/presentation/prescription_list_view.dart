@@ -26,11 +26,10 @@ class PrescriptionListView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s12,
       children: [
-        // TODO(2-2-f, 2-2-g): 기간, 정렬 시트가 생기면 연결한다.
+        // TODO(2-2-f): 기간 시트가 생기면 연결한다.
         RecordFilterBar(
           periodLabel: '최근 1년',
           onPeriod: () => _pending(context),
-          onSort: () => _pending(context),
         ),
         ...switch (prescriptions) {
           AsyncData(:final value) when value.isEmpty => [
@@ -86,18 +85,17 @@ class PrescriptionListView extends ConsumerWidget {
   }
 }
 
-/// 「최근 1년 ▾」 기간 칩과 「최신순」 정렬. 촬영 기록 탭도 같은 모양을 쓴다.
+/// 「최근 1년 ▾」 기간 칩. 촬영 기록 탭도 같은 모양을 쓴다.
+/// 목록은 늘 최신순이라 정렬 표시와 정렬 시트(2-2-g)는 두지 않는다(11/25).
 class RecordFilterBar extends StatelessWidget {
   const RecordFilterBar({
     super.key,
     required this.periodLabel,
     required this.onPeriod,
-    required this.onSort,
   });
 
   final String periodLabel;
   final VoidCallback onPeriod;
-  final VoidCallback onSort;
 
   @override
   Widget build(BuildContext context) {
@@ -136,30 +134,6 @@ class RecordFilterBar extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-            ),
-          ),
-          const Spacer(),
-          InkWell(
-            onTap: onSort,
-            child: SizedBox(
-              height: 44,
-              child: Row(
-                spacing: AppSpacing.s4,
-                children: [
-                  Text(
-                    '최신순',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  SvgPicture.asset(
-                    'assets/icons/sort_desc.svg',
-                    width: 16,
-                    height: 16,
-                    excludeFromSemantics: true,
-                  ),
-                ],
               ),
             ),
           ),
@@ -307,18 +281,9 @@ class PrescriptionCard extends StatelessWidget {
             ),
             child: Column(
               children: [
+                // 약 줄은 보여 주기만 한다. 약 상세는 「자세히 보기」(1-2-C)를 거쳐 간다(11/25).
                 for (final drug in preview)
-                  DrugRow(
-                    drug: drug,
-                    leading: const PillMark(),
-                    onTap: () => context.pushNamed(
-                      Routes.drugDetail,
-                      pathParameters: {
-                        'id': prescription.id,
-                        'index': '${prescription.drugs.indexOf(drug)}',
-                      },
-                    ),
-                  ),
+                  DrugRow(drug: drug, leading: const PillMark()),
               ],
             ),
           ),
@@ -378,18 +343,18 @@ class PillMark extends StatelessWidget {
   }
 }
 
-/// 약 이름과 「1회 1정, 하루 3회, 3일」 한 줄. 누르면 1-2-A 약품 상세로 간다.
+/// 약 이름과 「1회 1정, 하루 3회, 3일」 한 줄. [onTap]이 있으면 › 를 달고 누르면 1-2-A 약품 상세로 간다.
 class DrugRow extends StatelessWidget {
   const DrugRow({
     super.key,
     required this.drug,
-    required this.onTap,
+    this.onTap,
     this.leading,
     this.verticalPadding = 10,
   });
 
   final PrescribedDrug drug;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget? leading;
   final double verticalPadding;
 
@@ -397,39 +362,39 @@ class DrugRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final dose = drug.doseLine;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: verticalPadding),
-        child: Row(
-          spacing: 10,
-          children: [
-            ?leading,
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(drug.name, style: textTheme.labelMedium),
-                  if (dose != null)
-                    Text(
-                      dose,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+    final row = Padding(
+      padding: EdgeInsets.symmetric(vertical: verticalPadding),
+      child: Row(
+        spacing: 10,
+        children: [
+          ?leading,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(drug.name, style: textTheme.labelMedium),
+                if (dose != null)
+                  Text(
+                    dose,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
+          ),
+          if (onTap != null)
             SvgPicture.asset(
               'assets/icons/chevron_right_18.svg',
               width: 18,
               height: 18,
               excludeFromSemantics: true,
             ),
-          ],
-        ),
+        ],
       ),
     );
+    if (onTap == null) return row;
+    return InkWell(onTap: onTap, child: row);
   }
 }
 

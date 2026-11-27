@@ -44,7 +44,7 @@ class _RecordsPageState extends State<RecordsPage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      // 마이페이지에서 쌓여 들어왔으면 그대로 닫고, 탭으로 왔으면 홈으로 돌아간다.
+      // 탭 화면이라 뒤로 가면 홈으로 돌아간다. 위에 쌓여 들어온 경우에는 그대로 닫는다.
       canPop: context.canPop(),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) context.goNamed(Routes.home);
