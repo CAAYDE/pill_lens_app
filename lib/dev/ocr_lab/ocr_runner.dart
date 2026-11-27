@@ -37,6 +37,7 @@ class OcrRunResult {
     required this.text,
     required this.hocr,
     required this.elapsed,
+    this.layout,
   });
 
   final String text;
@@ -44,6 +45,7 @@ class OcrRunResult {
   /// Android Tesseract에서만 받는다. 그 밖에는 null.
   final String? hocr;
   final Duration elapsed;
+  final Map<String, Object?>? layout;
 }
 
 /// 이 시험 화면의 hOCR 및 읽기 모드 설정은 Android에서 지원한다.
@@ -67,10 +69,16 @@ Future<OcrRunResult> runOcr(
 }) async {
   final watch = Stopwatch()..start();
   if (engine == OcrEngineChoice.mlKit) {
-    final text = await _channel.invokeMethod<String>('extractMlKitText', {
-      'imagePath': imagePath,
-    });
-    return OcrRunResult(text: text ?? '', hocr: null, elapsed: watch.elapsed);
+    final layout = await _channel.invokeMapMethod<String, Object?>(
+      'extractMlKitText',
+      {'imagePath': imagePath},
+    );
+    return OcrRunResult(
+      text: layout?['text'] as String? ?? '',
+      layout: layout,
+      hocr: null,
+      elapsed: watch.elapsed,
+    );
   }
   if (engine == OcrEngineChoice.tesseract && withHocr && hocrSupported) {
     // hOCR에 글자도 다 들어 있어서 한 번만 돌리고 글자는 hOCR에서 뽑는다.

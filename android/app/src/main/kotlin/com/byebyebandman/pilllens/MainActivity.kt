@@ -1,7 +1,7 @@
 package com.byebyebandman.pilllens
 
 import android.content.pm.ApplicationInfo
-import android.graphics.BitmapFactory
+import android.net.Uri
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -70,8 +70,10 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
     private fun recognizeMlKit(path: String?, result: MethodChannel.Result) {
-        val bitmap = path?.let { BitmapFactory.decodeFile(it) }
-        if (bitmap == null) {
+        val image = try {
+            if (path.isNullOrEmpty()) throw IllegalArgumentException()
+            InputImage.fromFilePath(this, Uri.fromFile(File(path)))
+        } catch (_: Exception) {
             result.error("ML_KIT_IMAGE_ERROR", null, null)
             return
         }
@@ -81,17 +83,36 @@ class MainActivity : FlutterFragmentActivity() {
                 KoreanTextRecognizerOptions.Builder().build(),
             )
             try {
-                recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                recognizer.process(image)
                     .addOnCompleteListener { task ->
                         try {
                             if (task.isSuccessful) {
-                                result.success(task.result.text)
+                                val recognized = task.result
+                                val sideways = image.rotationDegrees == 90 || image.rotationDegrees == 270
+                                result.success(
+                                    mapOf(
+                                        "text" to recognized.text,
+                                        "imageWidth" to if (sideways) image.height else image.width,
+                                        "imageHeight" to if (sideways) image.width else image.height,
+                                        "lines" to recognized.textBlocks.flatMapIndexed { block, textBlock ->
+                                            textBlock.lines.map { line ->
+                                                val box = line.boundingBox
+                                                mapOf(
+                                                    "block" to block,
+                                                    "text" to line.text,
+                                                    "bbox" to box?.let {
+                                                        listOf(it.left, it.top, it.right, it.bottom)
+                                                    },
+                                                )
+                                            }
+                                        },
+                                    ),
+                                )
                             } else {
                                 result.error("ML_KIT_OCR_ERROR", null, null)
                             }
                         } finally {
                             recognizer.close()
-                            bitmap.recycle()
                         }
                     }
             } catch (error: RuntimeException) {
@@ -99,7 +120,6 @@ class MainActivity : FlutterFragmentActivity() {
                 throw error
             }
         } catch (_: RuntimeException) {
-            bitmap.recycle()
             result.error("ML_KIT_OCR_ERROR", null, null)
         }
     }

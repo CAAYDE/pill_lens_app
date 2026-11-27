@@ -46,6 +46,26 @@ class PreprocessedImage {
   final Duration elapsed;
 }
 
+/// Reads dimensions for the lab summary while passing the original file to ML Kit.
+Future<PreprocessedImage> originalImageForOcr(String path) async {
+  final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      return PreprocessedImage(
+        path: path,
+        width: descriptor.width,
+        height: descriptor.height,
+        elapsed: Duration.zero,
+      );
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
+}
+
 /// [sourcePath] 사진을 손봐서 [outDir]에 쓴다. 필터가 있으면 BMP, 없으면 JPEG.
 /// EXIF 회전은 항상 바로잡는다. Tesseract는 EXIF를 보지 않아 누운 사진을 그대로 읽는다.
 Future<PreprocessedImage> preprocessForOcr(
