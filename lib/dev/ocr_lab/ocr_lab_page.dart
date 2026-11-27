@@ -14,6 +14,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/app_toast.dart';
 import 'hocr.dart';
+import 'ocr_dose_retry.dart';
 import 'ocr_preprocess.dart';
 import 'ocr_runner.dart';
 
@@ -39,9 +40,12 @@ class _OcrLabPageState extends State<OcrLabPage> {
 
   String? _sourcePath;
   String _language = 'kor+eng';
+  OcrPageMode _pageMode = OcrPageMode.automatic;
   OcrEngineChoice _engine = OcrEngineChoice.tesseract;
   int _shortSide = 2000;
   bool _grayscale = true;
+  bool _adaptiveThreshold = false;
+  bool _retryDoses = false;
   double _contrast = 1.5;
   bool _sortByPosition = false;
 
@@ -91,6 +95,9 @@ class _OcrLabPageState extends State<OcrLabPage> {
       _error = null;
     });
     final previous = _result?.image.path;
+    final settings = _settingsLabel();
+    final pageMode = _pageMode;
+    final retryDoses = _retryDoses;
     try {
       final image = await _stage(
         '사진 손보는 중',
@@ -101,6 +108,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
             shortSide: _shortSide,
             grayscale: _grayscale,
             contrast: _contrast,
+            adaptiveThreshold: _adaptiveThreshold,
           ),
           outDir: _outDir,
         ),
@@ -111,6 +119,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
         () => runOcr(
           image.path,
           language: _language,
+          pageMode: pageMode,
           engine: _isIos ? _engine : OcrEngineChoice.tesseract,
         ),
       );
@@ -122,16 +131,29 @@ class _OcrLabPageState extends State<OcrLabPage> {
               const Duration(seconds: 30),
               () async => parseHocr(hocr),
             );
+      List<DoseRetry>? doseRetries;
+      if (retryDoses && lines != null) {
+        try {
+          doseRetries = await _stage(
+            '함량 다시 읽는 중',
+            const Duration(seconds: 30),
+            () => retryOcrDoses(image, lines, _outDir),
+          );
+        } on Exception {
+          doseRetries = const [];
+        }
+      }
       if (!mounted) return;
       setState(() {
         _result = _LabResult(
+          doseRetries: doseRetries,
           image: image,
           ocrElapsed: ocr.elapsed,
           text: lines == null
               ? ocr.text
               : lines.map((line) => line.text).join('\n'),
           lines: lines,
-          settings: _settingsLabel(),
+          settings: settings,
         );
       });
       if (previous != null) _deleteQuietly(previous);
@@ -178,9 +200,14 @@ class _OcrLabPageState extends State<OcrLabPage> {
   String _settingsLabel() => [
     if (_isIos) _engine.label,
     _language,
+    if (hocrSupported) 'PSM ${_pageMode.id} (${_pageMode.label})',
     '짧은 변 $_shortSide',
-    if (_grayscale) '흑백',
-    '대비 $_contrast',
+    if (_adaptiveThreshold)
+      '그림자 보정 (적응형 이진화)'
+    else ...[
+      if (_grayscale) '흑백',
+      '대비 $_contrast',
+    ],
   ].join(', ');
 
   void _deleteQuietly(String path) {
@@ -274,9 +301,30 @@ class _OcrLabPageState extends State<OcrLabPage> {
                   _Choice<String>(
                     label: '언어',
                     value: _language,
-                    options: const {'kor+eng': '한국어+영어', 'kor': '한국어만'},
+                    options: const {
+                      'kor+eng': '한국어 우선',
+                      'eng+kor': '영어 우선',
+                      'kor': '한국어만',
+                    },
                     onChanged: (v) => setState(() => _language = v),
                   ),
+                  if (hocrSupported)
+                    _Choice<OcrPageMode>(
+                      label: '읽기 모드 (PSM)',
+                      value: _pageMode,
+                      options: {
+                        for (final mode in OcrPageMode.values)
+                          mode: '${mode.id} · ${mode.label}',
+                      },
+                      onChanged: (v) => setState(() => _pageMode = v),
+                    ),
+                  if (hocrSupported)
+                    _SwitchRow(
+                      title: '함량 다시 읽기 (실험)',
+                      subtitle: '약품명 뒤 숫자가 깨진 부분을 한 줄로 다시 읽어요.',
+                      value: _retryDoses,
+                      onChanged: (v) => setState(() => _retryDoses = v),
+                    ),
                   // 원본(1300만 화소)은 M20에서 화면이 하얗게 돼서 뺐다. 3000이 상한.
                   _Choice<int>(
                     label: '크기(짧은 변)',
@@ -289,17 +337,25 @@ class _OcrLabPageState extends State<OcrLabPage> {
                     },
                     onChanged: (v) => setState(() => _shortSide = v),
                   ),
-                  _Choice<double>(
-                    label: '대비',
-                    value: _contrast,
-                    options: {1.0: '그대로', 1.5: '1.5배', 2.0: '2배'},
-                    onChanged: (v) => setState(() => _contrast = v),
-                  ),
                   _SwitchRow(
-                    title: '흑백으로 바꾸기',
-                    value: _grayscale,
-                    onChanged: (v) => setState(() => _grayscale = v),
+                    title: '그림자 보정 (적응형 이진화)',
+                    subtitle: '주변 밝기를 기준으로 글자와 배경을 구분해요.',
+                    value: _adaptiveThreshold,
+                    onChanged: (v) => setState(() => _adaptiveThreshold = v),
                   ),
+                  if (!_adaptiveThreshold) ...[
+                    _Choice<double>(
+                      label: '대비',
+                      value: _contrast,
+                      options: {1.0: '그대로', 1.5: '1.5배', 2.0: '2배'},
+                      onChanged: (v) => setState(() => _contrast = v),
+                    ),
+                    _SwitchRow(
+                      title: '흑백으로 바꾸기',
+                      value: _grayscale,
+                      onChanged: (v) => setState(() => _grayscale = v),
+                    ),
+                  ],
                   if (!hocrSupported)
                     Text(
                       '이 기기에서는 단어 위치와 점수를 받을 수 없어요(Android만).',
@@ -346,6 +402,28 @@ class _OcrLabPageState extends State<OcrLabPage> {
                   children: [
                     Text(result.settings, style: muted),
                     Text(result.summary, style: textTheme.bodyMedium),
+                    if (result.doseRetries case final retries?) ...[
+                      const Text('함량 재인식 후보'),
+                      if (retries.isEmpty) Text('확인할 후보가 없어요.', style: muted),
+                      for (final retry in retries) ...[
+                        Text(
+                          '${retry.original} → ${retry.recognized ?? '다시 읽지 못함'}',
+                        ),
+                        for (final crop in retry.crops) ...[
+                          Text(
+                            '${crop.label} · '
+                            '${crop.text?.isNotEmpty == true ? crop.text : '읽은 글자 없음'}',
+                            style: muted,
+                          ),
+                          Image.memory(
+                            crop.png,
+                            height: 72,
+                            fit: BoxFit.contain,
+                            alignment: Alignment.centerLeft,
+                          ),
+                        ],
+                      ],
+                    ],
                     if (result.lines != null)
                       _SwitchRow(
                         title: '위에서부터 줄 순서로 보기',
@@ -389,6 +467,7 @@ class _LabResult {
     required this.text,
     required this.lines,
     required this.settings,
+    required this.doseRetries,
   });
 
   final PreprocessedImage image;
@@ -396,6 +475,7 @@ class _LabResult {
   final String text;
   final List<HocrLine>? lines;
   final String settings;
+  final List<DoseRetry>? doseRetries;
 
   String get summary {
     final parts = [

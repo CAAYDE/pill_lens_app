@@ -15,6 +15,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('흑백으로 바꾸기'), findsOneWidget);
-    expect(find.byType(Switch), findsOneWidget);
+    expect(find.text('그림자 보정 (적응형 이진화)'), findsOneWidget);
   });
 }

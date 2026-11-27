@@ -18,6 +18,19 @@ enum OcrEngineChoice {
   final String label;
 }
 
+enum OcrPageMode {
+  automatic(3, '자동'),
+  block(6, '한 덩어리'),
+  line(7, '한 줄'),
+  word(8, '한 단어'),
+  sparse(11, '흩어진 글자'),
+  rawLine(13, '한 줄 직접 읽기');
+
+  const OcrPageMode(this.id, this.label);
+  final int id;
+  final String label;
+}
+
 class OcrRunResult {
   const OcrRunResult({
     required this.text,
@@ -32,11 +45,11 @@ class OcrRunResult {
   final Duration elapsed;
 }
 
-/// Android 플러그인은 hOCR을 숨은 메서드로 지원한다. iOS는 없다.
+/// 이 시험 화면의 hOCR 및 읽기 모드 설정은 Android에서 지원한다.
 bool get hocrSupported =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-const _channel = MethodChannel('tesseract_ocr');
+const _channel = MethodChannel('pilllens/ocr_lab');
 
 /// 모델(5.8MB)을 앱 문서 폴더로 미리 복사해 둔다. 첫 OCR이 그만큼 덜 걸린다.
 Future<void> warmUpOcr() => tess_io.loadTessDataToAppDocuments(
@@ -49,6 +62,7 @@ Future<OcrRunResult> runOcr(
   required String language,
   required OcrEngineChoice engine,
   bool withHocr = true,
+  OcrPageMode pageMode = OcrPageMode.automatic,
 }) async {
   final watch = Stopwatch()..start();
   if (engine == OcrEngineChoice.tesseract && withHocr && hocrSupported) {
@@ -61,6 +75,7 @@ Future<OcrRunResult> runOcr(
       'imagePath': imagePath,
       'tessData': tessData,
       'language': language,
+      'pageMode': pageMode.id,
     });
     return OcrRunResult(text: '', hocr: hocr ?? '', elapsed: watch.elapsed);
   }
