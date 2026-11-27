@@ -264,6 +264,28 @@ void main() {
     expect(find.textContaining('등록된 약이에요'), findsNothing);
   });
 
+  test('함량은 소수점 뒤 끝자리 0만 떼고 반올림하지 않는다 (11/27)', () {
+    String strength(String? amount) =>
+        DrugIngredient(name: '성분', amount: amount, unit: '밀리그램').strength ??
+        'null';
+    for (final (amount, expected) in [
+      ('650.00', '650mg'),
+      ('300.0', '300mg'),
+      ('500', '500mg'),
+      ('12.5', '12.5mg'),
+      ('12.50', '12.5mg'),
+      ('0.25', '0.25mg'),
+      ('0.250', '0.25mg'),
+      ('100', '100mg'),
+      ('10', '10mg'),
+      ('1/2', '1/2mg'),
+      ('적량', '적량mg'),
+    ]) {
+      expect(strength(amount), expected, reason: amount);
+    }
+    expect(strength(null), 'null');
+  });
+
   test('판매 중이 아니면 판매 상태 태그를 쓰고, DUR 종류를 모르면 other로 받는다', () {
     expect(_noDur.saleStatusNormal, isFalse);
     expect(_noDur.saleStatusLabel, '수출용');
