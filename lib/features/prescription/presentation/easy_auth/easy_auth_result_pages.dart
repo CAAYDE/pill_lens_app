@@ -1,4 +1,4 @@
-// 화면 07-D 간편인증 실패, 09 처방 내역 확인, 09-B 처방 상세와 약 빼기, 09-C 약 빼기 확인, 10 촬영 안내
+// 화면 07-D 간편인증 실패, 09 처방 내역 확인(약 목록, 상세와 빼기, 09-B 합침), 09-C 약 빼기 확인, 10 촬영 안내
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -12,7 +12,6 @@ import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/manual_registration.dart';
 import '../../domain/prescription_models.dart';
-import '../prescription_list_view.dart';
 import '../prescription_providers.dart';
 import 'easy_auth_flow.dart';
 import 'easy_auth_layout.dart';
@@ -154,21 +153,13 @@ class ImportReviewPage extends ConsumerWidget {
                           manual ? '추가한 약을 모두 뺐어요.' : '최근 1년 동안 불러올 처방이 없어요.',
                           style: muted,
                         )
-                      else ...[
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Text('최신순', style: muted),
-                        ),
+                      else
+                        // 목록은 늘 최신순이라 정렬 표시는 두지 않는다(11/25).
                         for (final item in results)
                           _ReviewCard(prescription: item),
-                      ],
                     ],
                   ),
                 ),
-              ),
-              Text(
-                manual ? '누르면 자세히 보고 뺄 수 있어요' : '조제일 최신순, 누르면 자세히 볼 수 있어요',
-                style: muted,
               ),
               const SizedBox(height: AppSpacing.s12),
               AppButton(
@@ -184,90 +175,14 @@ class ImportReviewPage extends ConsumerWidget {
   }
 }
 
-class _ReviewCard extends StatelessWidget {
+/// 09 카드. 약 목록을 카드 안에 바로 펼치고, 상세와 빼기도 그 자리에서 한다(11/25, 옛 09-B를 합침).
+/// 잘못 읽은 약은 「빼기」만 한다(고치기 없음, 10/30).
+class _ReviewCard extends ConsumerWidget {
   const _ReviewCard({required this.prescription});
 
   final Prescription prescription;
 
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final place = prescription.placeLine;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.s16),
-      decoration: BoxDecoration(
-        color: AppColors.bgSurface,
-        border: Border.all(color: AppColors.lineDefault),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s8,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  formatDotDate(prescription.date),
-                  style: textTheme.labelMedium,
-                ),
-              ),
-              Text(
-                '${prescription.drugs.length}종',
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          if (place != null)
-            Text(
-              place,
-              style: textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-          Material(
-            color: AppColors.brandSurface,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              onTap: () => context.pushNamed(
-                Routes.importReviewDetail,
-                pathParameters: {'id': prescription.id},
-              ),
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '처방 내역 상세보기',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 09-B. 잘못 읽은 약은 「빼기」만 한다(고치기 없음, 10/30).
-class ImportReviewDetailPage extends ConsumerWidget {
-  const ImportReviewDetailPage({super.key, required this.id});
-
-  final String id;
-
-  Future<void> _remove(
-    BuildContext context,
-    WidgetRef ref,
-    Prescription prescription,
-    int index,
-  ) async {
+  Future<void> _remove(BuildContext context, WidgetRef ref, int index) async {
     final drug = prescription.drugs[index];
     final confirmed = await showAppConfirmDialog(
       context,
@@ -278,187 +193,145 @@ class ImportReviewDetailPage extends ConsumerWidget {
       confirmLabel: '빼기',
     );
     if (!confirmed || !context.mounted) return;
-    final lastDrug = prescription.drugs.length == 1;
+    // 약이 하나도 안 남으면 처방 카드도 목록에서 빠진다.
     ref
         .read(prescriptionImportDraftProvider.notifier)
         .removeDrug(prescription.id, index);
-    // 약이 하나도 안 남으면 처방도 빠지니 09로 돌아간다.
-    if (lastDrug) context.pop();
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
-    final prescription = ref
-        .watch(prescriptionImportDraftProvider.select((draft) => draft.results))
-        .where((item) => item.id == id)
-        .firstOrNull;
-
-    return Scaffold(
-      backgroundColor: AppColors.bgPage,
-      appBar: const AppHeader(title: '처방 상세', bordered: true),
-      body: prescription == null
-          ? Center(child: Text('처방을 찾지 못했어요.', style: muted))
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.s20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: AppSpacing.s12,
-                children: [
-                  _summary(context, prescription),
-                  Text(
-                    '처방 약 ${prescription.drugs.length}개',
-                    style: textTheme.labelMedium,
-                  ),
-                  Text(
-                    '잘못 읽었거나 잘못 고른 약은 빼기 버튼으로 지워 주세요.\n'
-                    '약 이름은 고칠 수 없어요. 빠진 약은 처방전 촬영이나 직접 입력으로 다시 추가할 수 있어요.',
-                    style: muted,
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s16,
-                      vertical: AppSpacing.s4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgSurface,
-                      border: Border.all(color: AppColors.lineDefault),
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                    ),
-                    child: Column(
-                      children: [
-                        for (final (index, drug)
-                            in prescription.drugs.indexed) ...[
-                          if (index > 0)
-                            const Divider(
-                              height: 1,
-                              color: AppColors.lineDefault,
-                            ),
-                          _RemovableDrugRow(
-                            drug: drug,
-                            onRemove: () =>
-                                _remove(context, ref, prescription, index),
-                            onTap: () => context.pushNamed(
-                              Routes.drugDetail,
-                              pathParameters: {
-                                'id': prescription.id,
-                                'index': '$index',
-                              },
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
-
-  Widget _summary(BuildContext context, Prescription prescription) {
-    final textTheme = Theme.of(context).textTheme;
     final place = prescription.placeLine;
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.s16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s16,
+        AppSpacing.s16,
+        AppSpacing.s16,
+        AppSpacing.s4,
+      ),
       decoration: BoxDecoration(
         color: AppColors.bgSurface,
         border: Border.all(color: AppColors.lineDefault),
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacing.s8,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            spacing: AppSpacing.s8,
             children: [
-              Text(
-                formatDotDate(prescription.date),
-                style: textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  formatDotDate(prescription.date),
+                  style: textTheme.labelMedium,
                 ),
               ),
-              PrescriptionSourceBadge(
-                source: prescription.source,
-                outlined: true,
-              ),
+              Text('약 ${prescription.drugs.length}개', style: muted),
             ],
           ),
-          if (place != null) Text(place, style: textTheme.bodySmall),
-          Text(
-            '${prescription.date == null ? '조제일 정보 없음' : '처방일 ${formatDotDate(prescription.date)}'}, '
-            '약 ${prescription.drugs.length}개',
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
+          if (place != null) ...[
+            const SizedBox(height: AppSpacing.s4),
+            Text(place, style: muted),
+          ],
+          const SizedBox(height: AppSpacing.s12),
+          for (final (index, drug) in prescription.drugs.indexed) ...[
+            const Divider(height: 1, color: AppColors.lineDefault),
+            _RemovableDrugRow(
+              drug: drug,
+              onRemove: () => _remove(context, ref, index),
+              onDetail: () => context.pushNamed(
+                Routes.drugDetail,
+                pathParameters: {'id': prescription.id, 'index': '$index'},
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
+/// 약 줄. 줄 전체가 아니라 「상세」 버튼으로 약 상세에 간다(상세를 볼 수 있다는 게 보이게, 11/25).
 class _RemovableDrugRow extends StatelessWidget {
   const _RemovableDrugRow({
     required this.drug,
     required this.onRemove,
-    required this.onTap,
+    required this.onDetail,
   });
 
   final PrescribedDrug drug;
   final VoidCallback onRemove;
-  final VoidCallback onTap;
+  final VoidCallback onDetail;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final buttonText = textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     final dose = drug.doseLine;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
-        child: Row(
-          spacing: AppSpacing.s8,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(drug.name, style: textTheme.labelMedium),
-                  if (dose != null)
-                    Text(
-                      dose,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
+      child: Row(
+        spacing: AppSpacing.s8,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(drug.name, style: textTheme.labelMedium),
+                if (dose != null)
+                  Text(
+                    dose,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-            OutlinedButton.icon(
-              onPressed: onRemove,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: Color(0xFFC9CED5)),
-                textStyle: textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+          ),
+          OutlinedButton(
+            onPressed: onDetail,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.only(left: 12, right: 8),
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.lineInteractive),
+              textStyle: buttonText,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                Text('상세', semanticsLabel: '${drug.name} 상세'),
+                SvgPicture.asset(
+                  'assets/icons/chevron_right_18.svg',
+                  width: 18,
+                  height: 18,
+                  colorFilter: const ColorFilter.mode(
+                    AppColors.primary,
+                    BlendMode.srcIn,
+                  ),
+                  excludeFromSemantics: true,
                 ),
-              ),
-              icon: const Icon(Icons.delete_outline, size: 18),
-              label: Text('빼기', semanticsLabel: '${drug.name} 빼기'),
+              ],
             ),
-            SvgPicture.asset(
-              'assets/icons/chevron_right_18.svg',
-              width: 18,
-              height: 18,
-              excludeFromSemantics: true,
+          ),
+          // 테두리 없이 꽉 찬 빨강(#B42318, 11/25). 주황은 DUR 전용이라 쓰지 않는다.
+          FilledButton.icon(
+            onPressed: onRemove,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              backgroundColor: AppColors.error,
+              foregroundColor: AppColors.onBrand,
+              textStyle: buttonText,
             ),
-          ],
-        ),
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: Text('빼기', semanticsLabel: '${drug.name} 빼기'),
+          ),
+        ],
       ),
     );
   }

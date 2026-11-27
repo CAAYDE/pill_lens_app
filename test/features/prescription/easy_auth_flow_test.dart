@@ -223,7 +223,7 @@ void main() {
     // 09 처방 내역 확인
     expect(find.byType(ImportReviewPage), findsOneWidget);
     expect(find.text('2026.10.02'), findsOneWidget);
-    expect(find.text('2종'), findsOneWidget);
+    expect(find.text('약 2개'), findsOneWidget);
     expect(find.text('우성약국, 화성유일병원'), findsOneWidget);
 
     await _tap(tester, find.text('확인하고 다음으로'));
@@ -231,7 +231,6 @@ void main() {
     // 05-M을 연 마이페이지로 돌아온다.
     expect(find.byType(MyPage), findsOneWidget);
     expect(find.text('처방 2건을 불러왔어요'), findsOneWidget);
-    expect(find.text('마지막 10월 2일'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -262,6 +261,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.text('우성약국\n화성유일병원'), findsOneWidget);
+  });
+
+  testWidgets('09는 서버가 준 순서와 상관없이 최신순으로 보인다 (11/25)', (tester) async {
+    final repository = await _pumpApp(tester);
+    repository.completeAnswers
+      ..clear()
+      ..add(_imported.reversed.toList());
+    await _openIdentityFromMyPage(tester);
+    await _fillIdentity(tester);
+    await _tap(tester, find.text('인증 요청 보내기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ImportReviewPage), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('2026.10.02')).dy,
+      lessThan(tester.getTopLeft(find.text('2026.08.14')).dy),
+    );
   });
 
   testWidgets('휴대폰 번호 형식이 틀리면 요청을 보내지 않는다 (06-A-1)', (tester) async {
@@ -422,30 +438,33 @@ void main() {
     expect(find.byType(MyPage), findsOneWidget);
   });
 
-  testWidgets('09-B에서 잘못 읽은 약을 뺄 수 있다 (09-C)', (tester) async {
+  testWidgets('09 카드 안에서 바로 약을 보고 잘못 읽은 약을 뺄 수 있다 (09-C)', (tester) async {
     await _pumpApp(tester);
     await _openIdentityFromMyPage(tester);
     await _fillIdentity(tester);
     await _tap(tester, find.text('인증 요청 보내기'));
     await tester.pumpAndSettle();
 
-    await _tap(tester, find.text('처방 내역 상세보기').first);
-    await tester.pumpAndSettle();
-    expect(find.text('처방 약 2개'), findsOneWidget);
+    // 「처방 내역 상세보기」를 거치지 않고 카드에 약이 바로 펼쳐진다(11/25).
+    expect(find.byType(ImportReviewPage), findsOneWidget);
+    expect(find.text('처방 내역 상세보기'), findsNothing);
+    expect(find.text('최신순'), findsNothing);
+    expect(find.text('약 2개'), findsOneWidget);
     expect(find.text('1회 1정, 하루 1회, 84일'), findsWidgets);
+    expect(find.bySemanticsLabel('모노로바정5밀리그램 상세'), findsOneWidget);
 
     await _tap(tester, find.bySemanticsLabel('모노로바정5밀리그램 빼기'));
     await tester.pumpAndSettle();
     expect(find.text('이 약을 뺄까요?'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilledButton, '빼기'));
+    await _tap(
+      tester,
+      find.descendant(of: find.byType(Dialog), matching: find.text('빼기')),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('처방 약 1개'), findsOneWidget);
+    expect(find.byType(ImportReviewPage), findsOneWidget);
     expect(find.text('모노로바정5밀리그램'), findsNothing);
-
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('1종'), findsNWidgets(2));
+    expect(find.text('약 1개'), findsNWidgets(2));
   });
 
   test('응답의 투약량은 함량 단위를 붙이고 소수는 줄인다', () {
