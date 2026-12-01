@@ -15,8 +15,9 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('흑백으로 바꾸기'), findsOneWidget);
-    expect(find.text('그림자 보정 (적응형 이진화)'), findsOneWidget);
+    expect(find.text('흑백으로 바꾸기'), findsNothing);
+    expect(find.text('그림자 보정 (적응형 이진화)'), findsNothing);
+    expect(find.text('가로·세로 사진을 원본 컬러로 읽어요.'), findsOneWidget);
   }, variant: TargetPlatformVariant({TargetPlatform.iOS}));
 
   testWidgets('Android 시험 화면은 보정 설정 없이 사진을 선택할 수 있다', (tester) async {

@@ -54,12 +54,13 @@ class _OcrLabPageState extends State<OcrLabPage> {
 
   bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
   bool get _isAndroid => hocrSupported;
+  bool get _usesMlKit => _isAndroid || _isIos;
 
   @override
   void initState() {
     super.initState();
     // 실패해도 OCR을 돌릴 때 다시 하니 여기서는 조용히 넘긴다.
-    if (!_isAndroid) warmUpOcr().ignore();
+    if (!_usesMlKit) warmUpOcr().ignore();
   }
 
   @override
@@ -79,7 +80,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
       if (file == null || !mounted) return;
       setState(() {
         _sourcePath = file.path;
-        if (!_isAndroid) _result = null;
+        if (!_usesMlKit) _result = null;
         _error = null;
       });
     } on Exception {
@@ -96,13 +97,13 @@ class _OcrLabPageState extends State<OcrLabPage> {
     });
     final previous = _result;
     final settings = _settingsLabel();
-    final engine = _isAndroid ? OcrEngineChoice.mlKit : _engine;
+    final engine = _usesMlKit ? OcrEngineChoice.mlKit : _engine;
     final language = _language;
     try {
       final image = await _stage(
         '사진 손보는 중',
         const Duration(seconds: 60),
-        () => _isAndroid
+        () => _usesMlKit
             ? originalImageForOcr(source)
             : preprocessForOcr(
                 source,
@@ -130,7 +131,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
             );
       if (!mounted) return;
       setState(() {
-        if (_isAndroid && previous?.sourcePath != source) {
+        if (_usesMlKit && previous?.sourcePath != source) {
           _previousResult = previous;
         }
         _result = _LabResult(
@@ -145,7 +146,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
           settings: settings,
         );
       });
-      if (!_isAndroid && previous != null) _deleteQuietly(previous.image.path);
+      if (!_usesMlKit && previous != null) _deleteQuietly(previous.image.path);
       // 지난 결과 사진이 메모리에 남지 않게.
       PaintingBinding.instance.imageCache.clear();
     } on TimeoutException {
@@ -186,7 +187,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
     }
   }
 
-  String _settingsLabel() => _isAndroid
+  String _settingsLabel() => _usesMlKit
       ? 'ML Kit (한국어) · 원본 컬러'
       : [
           _engine.label,
@@ -225,7 +226,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.s20),
           children: [
-            if (_isAndroid) Text('가로·세로 사진을 원본 컬러로 읽어요.', style: muted),
+            if (_usesMlKit) Text('가로·세로 사진을 원본 컬러로 읽어요.', style: muted),
             Text('결과는 이 화면에서만 볼 수 있어요.', style: muted),
             const SizedBox(height: AppSpacing.s16),
             Row(
@@ -274,7 +275,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
                 ),
             ],
             const SizedBox(height: AppSpacing.s20),
-            if (!_isAndroid)
+            if (!_usesMlKit)
               _Section(
                 title: '설정',
                 child: Column(
@@ -379,7 +380,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
             if (result != null) ...[
               const SizedBox(height: AppSpacing.s20),
               _Section(
-                title: _isAndroid ? '최근 결과' : '결과',
+                title: _usesMlKit ? '최근 결과' : '결과',
                 // 앱 테마의 TextButton은 가로로 꽉 차서(Size.fromHeight) Row 안에서는
                 // 너비가 무한대가 된다. 여기서만 최소 크기를 풀어 준다.
                 trailing: TextButton(
@@ -400,7 +401,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
                         ),
                         child: const Text('텍스트와 줄 위치 복사 (JSON)'),
                       ),
-                    if (_isAndroid && result.sourcePath != _sourcePath)
+                    if (_usesMlKit && result.sourcePath != _sourcePath)
                       Text('위에서 선택한 사진을 아직 읽지 않았어요.', style: muted),
                     if (result.lines != null)
                       _SwitchRow(

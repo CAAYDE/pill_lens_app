@@ -1,5 +1,5 @@
-# Uncomment this line to define a global platform for your project
-# platform :ios, '16.0'
+# Runner와 한국어 ML Kit의 최소 iOS 버전을 맞춘다.
+platform :ios, '16.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -29,6 +29,9 @@ flutter_ios_podfile_setup
 
 target 'Runner' do
   use_frameworks!
+
+  # Google 공식 샘플과 같은 한국어 Text Recognition v2 SDK.
+  pod 'GoogleMLKit/TextRecognitionKorean', '9.0.0'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
