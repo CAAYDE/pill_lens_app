@@ -28,10 +28,15 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 flutter_ios_podfile_setup
 
 target 'Runner' do
-  use_frameworks!
+  use_frameworks! :linkage => :static
 
   # Google 공식 샘플과 같은 한국어 Text Recognition v2 SDK.
   pod 'GoogleMLKit/TextRecognitionKorean', '9.0.0'
+
+  # tesseract_ocr 0.6.0의 iOS CocoaPods 의존성은 trunk에 없다.
+  # 비교 실험용 엔진은 유지하고 공식 0.2.0 바이너리를 내려받는다.
+  pod 'SwiftyTesseract401', :podspec => '.symlinks/plugins/tesseract_ocr/ios/SwiftyTesseract401.podspec'
+  pod 'libtesseract', :podspec => 'ocr_support/libtesseract.podspec'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
