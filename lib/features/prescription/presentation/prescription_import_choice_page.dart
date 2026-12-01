@@ -13,9 +13,9 @@ import '../../../core/widgets/step_bar.dart';
 import 'easy_auth/easy_auth_flow.dart';
 
 enum PrescriptionImportMethod {
-  easyAuth('간편인증으로 불러오기', '‘내가 먹는 약! 한눈에’ 처방 내역을 가져와요'),
-  photo('처방전 사진 찍기', '처방전이나 약봉투를 찍으면 약 목록을 읽어요'),
-  search('약 이름 직접 입력', '약품명으로 검색해서 추가해요'),
+  easyAuth('간편인증으로 불러오기', '최근 1년 병원에서 처방 받은 내역을 가져와요'),
+  photo('처방전 사진 찍기', '처방전이나 약봉투 사진으로 추가해요'),
+  search('직접 검색해서 추가하기', '약품명으로 검색해서 추가해요'),
   none('아무것도 없어요', '처방 등록 없이 다음 단계로 가요');
 
   const PrescriptionImportMethod(this.title, this.description);
@@ -68,7 +68,6 @@ class _PrescriptionImportChoicePageState
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
 
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
@@ -89,17 +88,8 @@ class _PrescriptionImportChoicePageState
                         const StepBar(filled: 3, total: 3),
                         const SizedBox(height: AppSpacing.s20),
                       ],
-                      Text(
-                        _adding ? '처방을 어떻게\n추가할까요?' : '처방 내역은\n어떻게 불러올까요?',
-                        style: textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.s8),
-                      Text(
-                        _adding
-                            ? '병원에서 받은 처방 약을 등록해요.\n약국에서 산 약은 알약 촬영으로 확인해요.'
-                            : '편한 방법을 하나 골라 주세요.\n어떤 방법이든 처방 약 확인으로 이어져요.',
-                        style: muted,
-                      ),
+                      // 05와 05-M 제목을 하나로, 설명은 없앰(11/25).
+                      Text('처방 내역 추가하기', style: textTheme.headlineSmall),
                       const SizedBox(height: AppSpacing.s20),
                       RadioGroup<PrescriptionImportMethod>(
                         groupValue: _selected,
@@ -126,12 +116,17 @@ class _PrescriptionImportChoicePageState
                 ),
               ),
               AppButton(label: '다음', onPressed: _next),
-              const SizedBox(height: AppSpacing.s12),
-              Text(
-                _adding ? '이미 등록된 약은 한 번만 남겨요.' : '처방은 나중에 마이페이지에서도 추가할 수 있어요.',
-                textAlign: TextAlign.center,
-                style: muted,
-              ),
+              // 가입 직후(05)에만 건너뛰어도 된다는 안내를 둔다.
+              if (!_adding) ...[
+                const SizedBox(height: AppSpacing.s12),
+                Text(
+                  '나중에도 추가할 수 있어요.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.s16),
             ],
           ),

@@ -14,6 +14,7 @@ import 'package:pilllens/features/prescription/data/fake_prescription_repository
 import 'package:pilllens/features/prescription/domain/manual_registration.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_flow.dart';
+import 'package:pilllens/features/prescription/presentation/manual/drug_search_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,16 +90,16 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// 05-M 처방 추가 → 「약 이름 직접 입력」 → 05-C.
+/// 05-M 처방 추가 → 「직접 검색해서 추가하기」 → 05-C.
 Future<void> _openDrugSearch(
   WidgetTester tester,
   ProviderContainer container,
 ) async {
   container.read(routerProvider).pushNamed(Routes.prescriptionAdd);
   await tester.pumpAndSettle();
-  await _tap(tester, find.text('약 이름 직접 입력'));
+  await _tap(tester, find.text('직접 검색해서 추가하기'));
   await _tap(tester, find.text('다음'));
-  expect(find.text('처방전의 약을\n직접 입력해요'), findsOneWidget);
+  expect(find.byType(DrugSearchPage), findsOneWidget);
 }
 
 Future<void> _search(WidgetTester tester, String text) async {
@@ -131,6 +132,13 @@ void main() {
     await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
     expect(find.text('추가한 약 2개'), findsOneWidget);
     expect(find.text('추가됨'), findsNWidgets(2));
+    // 「추가」와 「추가됨」은 같은 폭이라 눌러도 카드가 흔들리지 않는다.
+    expect(tester.getSize(find.byType(FilledButton).first).width, 76);
+    // 추가한 약 칩은 검색창 바로 밑, 결과보다 위에 있다.
+    expect(
+      tester.getTopLeft(find.byType(InputChip).first).dy,
+      lessThan(tester.getTopLeft(find.text('한국존슨앤드존슨')).dy),
+    );
 
     await _tap(tester, find.text('이 약들로 처방 등록'));
     expect(find.text('추가한 약을 확인해 주세요'), findsOneWidget);
@@ -169,6 +177,32 @@ void main() {
     await _tap(tester, find.byTooltip('빼기'));
     expect(find.text('추가한 약 0개'), findsOneWidget);
     expect(_registerButton(tester).onPressed, isNull);
+  });
+
+  testWidgets('끌거나 빈 곳, 「추가」를 누르면 키보드가 내려간다 (11/25)', (tester) async {
+    final (container, _) = await _pumpApp(tester);
+    await _openDrugSearch(tester, container);
+    Future<void> focus() async {
+      await tester.showKeyboard(find.byType(TextField));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+    }
+
+    // 결과가 화면에 다 들어와 스크롤이 안 될 때도 끌면 내려간다.
+    await _search(tester, '타이레놀');
+    await focus();
+    await tester.drag(find.text('한국존슨앤드존슨'), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await focus();
+    await tester.tap(find.text('추가한 약 0개'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await focus();
+    await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('결과가 없으면 05-C-1, 실패하면 서버 문구와 다시 시도', (tester) async {

@@ -15,7 +15,6 @@ import '../../../core/widgets/app_toast.dart';
 import '../../../dev/ocr_lab/ocr_lab_page.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/session_controller.dart';
-import '../../prescription/presentation/prescription_providers.dart';
 
 extension LoginMethodLabel on LoginMethod {
   String get label => switch (this) {
@@ -77,8 +76,6 @@ class _MyPageState extends ConsumerState<MyPage> {
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final me = ref.watch(meProvider);
-    // 목록은 최신순이라 맨 앞이 마지막 처방이다.
-    final latest = ref.watch(prescriptionsProvider).value?.firstOrNull?.date;
 
     return Scaffold(
       backgroundColor: AppColors.bgPage,
@@ -115,19 +112,7 @@ class _MyPageState extends ConsumerState<MyPage> {
                         label: '프로필 수정',
                         onTap: () => context.pushNamed(Routes.profileEdit),
                       ),
-                      const _MenuDivider(),
-                      _MenuRow(
-                        icon: 'assets/icons/clipboard_list.svg',
-                        label: '처방 내역',
-                        trailing: switch (latest) {
-                          final date? => '마지막 ${date.month}월 ${date.day}일',
-                          null => null,
-                        },
-                        onTap: () => context.pushNamed(
-                          Routes.records,
-                          queryParameters: {'tab': 'prescription'},
-                        ),
-                      ),
+                      // 처방 내역은 확인 기록 탭에서 본다(11/25 메뉴 삭제).
                       const _MenuDivider(),
                       _MenuRow(
                         icon: 'assets/icons/plus.svg',
@@ -297,15 +282,11 @@ class _MenuRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.trailing,
   });
 
   final String icon;
   final String label;
   final VoidCallback onTap;
-
-  /// 화살표 앞의 회색 글자(「마지막 10월 28일」).
-  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -328,12 +309,6 @@ class _MenuRow extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelMedium,
               ),
             ),
-            if (trailing != null)
-              Text(
-                trailing!,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.textSecondary),
-              ),
             SvgPicture.asset(
               'assets/icons/chevron_right_22.svg',
               width: 22,

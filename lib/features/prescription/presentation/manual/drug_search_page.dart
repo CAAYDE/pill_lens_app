@@ -57,6 +57,8 @@ class _DrugSearchPageState extends ConsumerState<DrugSearchPage> {
       _added.any((added) => added.itemSeq == item.itemSeq);
 
   void _toggle(CatalogSearchItem item) {
+    // 추가를 누르면 키보드를 내려 결과가 가리지 않게.
+    FocusScope.of(context).unfocus();
     setState(() {
       if (_isAdded(item)) {
         _added.removeWhere((added) => added.itemSeq == item.itemSeq);
@@ -94,92 +96,94 @@ class _DrugSearchPageState extends ConsumerState<DrugSearchPage> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
       appBar: const AppHeader(title: '약 직접 입력'),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(
-                    top: AppSpacing.s12,
-                    bottom: AppSpacing.s16,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.fromOnboarding) ...[
-                        const StepBar(filled: 3, total: 3),
+      // 빈 곳을 누르면 키보드를 내린다. 결과가 적어 스크롤되지 않는 화면에서는 끌기를 여기서 받는다.
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        onVerticalDragStart: (_) => FocusScope.of(context).unfocus(),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    // 결과를 스크롤하면 키보드를 내린다.
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.only(
+                      top: AppSpacing.s12,
+                      bottom: AppSpacing.s16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.fromOnboarding) ...[
+                          const StepBar(filled: 3, total: 3),
+                          const SizedBox(height: AppSpacing.s20),
+                        ],
+                        TextField(
+                          controller: _controller,
+                          onChanged: _onChanged,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (text) {
+                            _timer?.cancel();
+                            setState(() => _query = text.trim());
+                          },
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(_maxLength),
+                          ],
+                          decoration: const InputDecoration(
+                            hintText: '약품명을 입력하세요',
+                            prefixIcon: Icon(Icons.search),
+                          ),
+                        ),
+                        // 고른 약은 검색창 바로 밑에서 보이게(결과가 길어도 스크롤 없이).
+                        const SizedBox(height: AppSpacing.s16),
+                        Text(
+                          '추가한 약 ${_added.length}개',
+                          style: textTheme.labelMedium,
+                        ),
+                        if (_added.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.s8),
+                          Wrap(
+                            spacing: AppSpacing.s8,
+                            runSpacing: AppSpacing.s8,
+                            children: [
+                              for (final item in _added)
+                                InputChip(
+                                  label: Text(item.name),
+                                  onDeleted: () => _toggle(item),
+                                  deleteButtonTooltipMessage: '빼기',
+                                  backgroundColor: AppColors.primaryTint,
+                                  side: BorderSide.none,
+                                  shape: const StadiumBorder(),
+                                ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: AppSpacing.s20),
+                        if (_query.isNotEmpty)
+                          _SearchResults(
+                            query: _query,
+                            isAdded: _isAdded,
+                            onToggle: _toggle,
+                          ),
                       ],
-                      Text('처방전의 약을\n직접 입력해요', style: textTheme.headlineSmall),
-                      const SizedBox(height: AppSpacing.s8),
-                      Text('처방전에 적힌 약품명으로 찾아서\n하나씩 추가해 주세요.', style: muted),
-                      const SizedBox(height: AppSpacing.s20),
-                      TextField(
-                        controller: _controller,
-                        onChanged: _onChanged,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (text) {
-                          _timer?.cancel();
-                          setState(() => _query = text.trim());
-                        },
-                        inputFormatters: [
-                          LengthLimitingTextInputFormatter(_maxLength),
-                        ],
-                        decoration: const InputDecoration(
-                          hintText: '약품명을 입력하세요',
-                          prefixIcon: Icon(Icons.search),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.s16),
-                      if (_query.isNotEmpty)
-                        _SearchResults(
-                          query: _query,
-                          isAdded: _isAdded,
-                          onToggle: _toggle,
-                        ),
-                      const SizedBox(height: AppSpacing.s20),
-                      Text(
-                        '추가한 약 ${_added.length}개',
-                        style: textTheme.labelMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.s12),
-                      Wrap(
-                        spacing: AppSpacing.s8,
-                        runSpacing: AppSpacing.s8,
-                        children: [
-                          for (final item in _added)
-                            InputChip(
-                              label: Text(item.name),
-                              onDeleted: () => _toggle(item),
-                              deleteButtonTooltipMessage: '빼기',
-                              backgroundColor: AppColors.primaryTint,
-                              side: BorderSide.none,
-                            ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              AppButton(
-                label: '이 약들로 처방 등록',
-                onPressed: _added.isEmpty ? null : _register,
-              ),
-              const SizedBox(height: AppSpacing.s12),
-              Text(
-                '등록한 처방은 다음 화면에서 한 번 더 확인해요.',
-                textAlign: TextAlign.center,
-                style: muted,
-              ),
-              const SizedBox(height: AppSpacing.s16),
-            ],
+                AppButton(
+                  label: '이 약들로 처방 등록',
+                  onPressed: _added.isEmpty ? null : _register,
+                ),
+                const SizedBox(height: AppSpacing.s16),
+              ],
+            ),
           ),
         ),
       ),
@@ -238,19 +242,19 @@ class _ResultCard extends StatelessWidget {
   final bool added;
   final VoidCallback onToggle;
 
+  /// 「추가됨」 기준 폭(Figma 05-C 76).
+  static const _toggleWidth = 76.0;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final tags = [?item.formLabel, ?item.saleStatus.tagLabel];
     return Container(
       padding: const EdgeInsets.all(AppSpacing.s16),
+      // 테두리 없이 가장 연한 바탕으로만 구분. 추가돼도 카드 모양은 그대로(고른 약은 위 칩에서 보임).
       decoration: BoxDecoration(
-        color: added ? AppColors.brandSurface : AppColors.bgSurface,
+        color: AppColors.brandSurface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: added ? AppColors.primary : AppColors.lineDefault,
-          width: added ? 1.5 : 1,
-        ),
       ),
       child: Row(
         spacing: AppSpacing.s12,
@@ -283,29 +287,36 @@ class _ResultCard extends StatelessWidget {
               ],
             ),
           ),
+          // 「추가」와 「추가됨」이 같은 폭이라 눌러도 카드가 흔들리지 않는다.
           Semantics(
             button: true,
             label: added ? '${item.name} 빼기' : '${item.name} 추가',
             excludeSemantics: true,
-            child: added
-                ? FilledButton.tonal(
-                    onPressed: onToggle,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(64, 44),
-                      backgroundColor: AppColors.primaryTint,
-                      foregroundColor: AppColors.primary,
+            child: SizedBox(
+              width: _toggleWidth,
+              child: added
+                  ? FilledButton.tonal(
+                      onPressed: onToggle,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(_toggleWidth, 44),
+                        padding: EdgeInsets.zero,
+                        backgroundColor: AppColors.primaryTint,
+                        foregroundColor: AppColors.primary,
+                      ),
+                      child: const Text('추가됨'),
+                    )
+                  : OutlinedButton(
+                      onPressed: onToggle,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(_toggleWidth, 44),
+                        padding: EdgeInsets.zero,
+                        backgroundColor: AppColors.bgSurface,
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.lineDefault),
+                      ),
+                      child: const Text('추가'),
                     ),
-                    child: const Text('추가됨'),
-                  )
-                : OutlinedButton(
-                    onPressed: onToggle,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(64, 44),
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.lineDefault),
-                    ),
-                    child: const Text('추가'),
-                  ),
+            ),
           ),
         ],
       ),

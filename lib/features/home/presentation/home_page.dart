@@ -122,10 +122,6 @@ class HomePage extends ConsumerWidget {
 
   List<Widget> _sections(BuildContext context, HomeData data) {
     void pending() => _pending(context);
-    void openPrescriptions() => context.goNamed(
-      Routes.records,
-      queryParameters: {'tab': 'prescription'},
-    );
     void addPrescription() => context.pushNamed(Routes.prescriptionAdd);
     final prescriptions = data.prescriptions;
     // 간편인증으로 불러온 처방이 하나도 없으면 「등록한 약」으로 부른다(1-c).
@@ -154,10 +150,8 @@ class HomePage extends ConsumerWidget {
         )
       else
         _Section(
-          title: HomeSectionTitle(
-            title: imported ? '처방 내역' : '등록한 약',
-            onTap: openPrescriptions,
-          ),
+          // 제목은 글자만(11/25). 처방 내역 전체는 확인 기록 탭에서 본다.
+          title: HomeSectionTitle(title: imported ? '처방 내역' : '등록한 약'),
           child: HomeCardRow(
             children: [
               for (final prescription in prescriptions)

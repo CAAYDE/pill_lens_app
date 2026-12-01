@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
-import 'package:pilllens/features/mypage/presentation/my_page.dart';
 import 'package:pilllens/features/prescription/data/fake_prescription_repository.dart';
 import 'package:pilllens/features/prescription/presentation/drug_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_detail_page.dart';
@@ -87,8 +86,10 @@ void main() {
       find.byType(PrescriptionImportChoicePage),
     );
     expect(page.adding, isTrue);
+    expect(find.text('처방 내역 추가하기'), findsOneWidget);
     expect(find.text('아무것도 없어요'), findsNothing);
-    expect(find.text('이미 등록된 약은 한 번만 남겨요.'), findsOneWidget);
+    // 「나중에도 추가할 수 있어요.」는 가입 직후 05에만 있다.
+    expect(find.text('나중에도 추가할 수 있어요.'), findsNothing);
   });
 
   testWidgets('홈 처방 카드에서 처방 상세와 약품 상세로 들어간다 (1-2-C, 1-2-A)', (tester) async {
@@ -114,20 +115,28 @@ void main() {
     expect(find.textContaining('약국,'), findsNothing);
   });
 
-  testWidgets('마이페이지 처방 내역에 마지막 처방일이 붙고 처방 내역 탭으로 간다', (tester) async {
+  testWidgets('처방 카드의 약 줄은 누를 수 없고, 목록에 정렬 표시가 없다 (1-2, 11/25)', (
+    tester,
+  ) async {
     await _pumpApp(tester);
-    await _tap(tester, find.bySemanticsLabel('마이페이지'));
-    expect(find.byType(MyPage), findsOneWidget);
-    expect(find.text('마지막 9월 30일'), findsOneWidget);
-
+    await _tap(tester, find.bySemanticsLabel('확인 기록'));
     await _tap(tester, find.text('처방 내역'));
     expect(find.byType(RecordsPage), findsOneWidget);
     expect(find.text('희남약국, 헥토의원'), findsOneWidget);
+    expect(find.text('최신순'), findsNothing);
 
-    // 마이페이지에서 쌓여 들어왔으면 뒤로 가면 마이페이지로 돌아간다.
-    await tester.binding.handlePopRoute();
+    await tester.tap(find.text('[약 이름 C]'));
     await tester.pumpAndSettle();
-    expect(find.byType(MyPage), findsOneWidget);
+    expect(find.byType(DrugDetailPage), findsNothing);
+    expect(find.byType(RecordsPage), findsOneWidget);
+  });
+
+  testWidgets('홈의 처방 내역 제목은 눌러도 확인 기록으로 가지 않는다 (11/25)', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.text('처방 내역').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(RecordsPage), findsNothing);
   });
 
   testWidgets('확인 기록 탭에서 뒤로 가면 홈으로 돌아간다', (tester) async {

@@ -105,10 +105,12 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
   );
 
   /// 불러오기가 끝나면 주민등록번호는 바로 지운다.
+  /// 09에는 정렬 표시 없이 늘 최신순으로 보인다(11/25). 서버가 준 순서에 기대지 않는다.
   void completed(List<Prescription> results) => state = PrescriptionImportDraft(
     fromOnboarding: state.fromOnboarding,
     app: state.app,
-    results: results,
+    results: [...results]
+      ..sort((a, b) => comparePrescriptionDates(a.date, b.date)),
   );
 
   /// 09-B 「빼기」. 약이 하나도 안 남은 처방은 목록에서도 뺀다.

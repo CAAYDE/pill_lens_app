@@ -91,9 +91,11 @@ void main() {
       expect(find.text('김하늘'), findsOneWidget);
       expect(find.text('로그인 수단'), findsOneWidget);
       expect(find.text('이메일'), findsOneWidget);
-      for (final menu in ['프로필 수정', '처방 내역', '처방 추가', '로그아웃']) {
+      for (final menu in ['프로필 수정', '처방 추가', '로그아웃']) {
         expect(find.text(menu), findsOneWidget);
       }
+      // 처방 내역은 확인 기록 탭에서 본다(11/25 메뉴 삭제).
+      expect(find.text('처방 내역'), findsNothing);
     });
   }
 
