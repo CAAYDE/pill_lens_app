@@ -58,8 +58,9 @@ abstract final class Routes {
   static const easyAuthIdentity = '06-A';
   static const easyAuthWait = '07';
   static const easyAuthFailed = '07-D';
+
+  /// 11/25부터 옛 09-B 처방 상세(약 빼기)도 이 화면 카드 안에서 한다.
   static const importReview = '09';
-  static const importReviewDetail = '09-B';
   static const shootingGuide = '10';
   static const drugSearch = '05-C';
   static const prescriptionAdded = '09-D';
@@ -98,7 +99,6 @@ abstract final class RoutePaths {
   static const easyAuthWait = '/prescriptions/easy-auth/wait';
   static const easyAuthFailed = '/prescriptions/easy-auth/failed';
   static const importReview = '/prescriptions/import/review';
-  static const importReviewDetail = '/prescriptions/import/review/:id';
   static const shootingGuide = '/prescriptions/import/done';
 
   /// extra로 가입 직후 흐름인지(bool)를 받는다.
@@ -295,12 +295,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: Routes.importReview,
         path: RoutePaths.importReview,
         builder: (context, state) => const ImportReviewPage(),
-      ),
-      GoRoute(
-        name: Routes.importReviewDetail,
-        path: RoutePaths.importReviewDetail,
-        builder: (context, state) =>
-            ImportReviewDetailPage(id: state.pathParameters['id']!),
       ),
       GoRoute(
         name: Routes.shootingGuide,

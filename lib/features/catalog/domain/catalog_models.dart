@@ -51,7 +51,16 @@ class DrugIngredient {
   /// 「500mg」. 함량이 없으면 null.
   String? get strength {
     if (amount == null) return null;
-    return '$amount${_shortUnit(unit)}';
+    return '${_trimZeros(amount!)}${_shortUnit(unit)}';
+  }
+
+  /// 식약처 원문은 업체마다 「650.00」, 「300.0」, 「12.5」처럼 표기가 달라 소수점 뒤 끝자리 0만 뗀다.
+  /// 반올림은 하지 않아 값은 바뀌지 않는다(「12.50」→「12.5」, 「0.25」 그대로). 숫자가 아니면 그대로.
+  static String _trimZeros(String amount) {
+    final match = RegExp(r'^(\d+)\.(\d*?)0+$').firstMatch(amount);
+    if (match == null) return amount;
+    final fraction = match.group(2)!;
+    return fraction.isEmpty ? match.group(1)! : '${match.group(1)}.$fraction';
   }
 
   /// 「아세트아미노펜 500mg」.

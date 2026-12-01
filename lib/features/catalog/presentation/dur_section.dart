@@ -37,11 +37,9 @@ class DurSection extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.s8),
         if (hasDur) ...[
-          Text(
-            '항목을 누르면 자세한 설명을 볼 수 있어요.\n복용 여부는 약사나 의사에게 확인하세요.',
-            style: textTheme.bodySmall,
-          ),
-          const SizedBox(height: AppSpacing.s16),
+          // 설명은 두지 않는다(11/25 A안). 누를 수 있다는 건 버튼의 › 로,
+          // 「약사나 의사에게 확인」 안내는 DUR 상세 화면 안에 있다.
+          const SizedBox(height: AppSpacing.s8),
           for (final info in drug.dur) ...[
             DurButton(
               info: info,
