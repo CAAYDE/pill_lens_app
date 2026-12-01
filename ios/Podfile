@@ -48,9 +48,10 @@ post_install do |installer|
   # tesseract_ocr 0.6.0 podspec은 Swift 소스를 ios/Sources에서 찾지만,
   # 배포 패키지의 실제 파일은 패키지 루트 Sources에 있다.
   # 누락되면 Objective-C 등록 코드가 사용하는 *-Swift.h도 생성되지 않는다.
+  # libtesseract 0.2.0의 PIX/PIX** 타입을 맞춘 호환 소스를 사용한다.
   ocr_target = installer.pods_project.targets.find { |target| target.name == 'tesseract_ocr' }
   if ocr_target
-    swift_source = '../.symlinks/plugins/tesseract_ocr/Sources/tesseract_ocr/SwiftTesseractOcrPlugin.swift'
+    swift_source = '../ocr_support/SwiftTesseractOcrPlugin.swift'
     source_path = File.expand_path(swift_source, installer.sandbox.root)
     if File.file?(source_path) && !ocr_target.source_build_phase.files_references.any? { |ref| ref.real_path.to_s == File.realpath(source_path) || ref.path == swift_source }
       source_ref = installer.pods_project.main_group.new_file(swift_source)
