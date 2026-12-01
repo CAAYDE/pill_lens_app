@@ -1,7 +1,7 @@
 import Flutter
 import UIKit
 import MLKitVision
-import MLKitTextRecognition
+import MLKitTextRecognitionCommon
 import MLKitTextRecognitionKorean
 
 @main
