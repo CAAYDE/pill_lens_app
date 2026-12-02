@@ -114,6 +114,7 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
   );
 
   /// 09-B 「빼기」. 약이 하나도 안 남은 처방은 목록에서도 뺀다.
+  /// 저장할 때 보내는 원본 값은 약마다 붙어 있어 함께 빠진다(#99).
   void removeDrug(String prescriptionId, int index) {
     state = state.copyWith(
       results: [
@@ -121,14 +122,7 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
           if (item.id != prescriptionId)
             item
           else if (item.drugs.length > 1)
-            Prescription(
-              id: item.id,
-              source: item.source,
-              date: item.date,
-              pharmacyName: item.pharmacyName,
-              clinicName: item.clinicName,
-              drugs: [...item.drugs]..removeAt(index),
-            ),
+            item.withDrugs([...item.drugs]..removeAt(index)),
       ],
     );
   }
