@@ -84,10 +84,9 @@ class _EmailSignupPageState extends ConsumerState<EmailSignupPage> {
     }
   }
 
-  void _goToLogin() => context.pushReplacementNamed(
-    Routes.emailLogin,
-    extra: _alreadyRegistered ? _email.text.trim() : null,
-  );
+  /// 로그인 화면(02-E)에서 들어오므로 닫고 돌아간다. 이미 가입된 이메일이면 그 이메일을 넘긴다.
+  void _goToLogin() =>
+      context.pop(_alreadyRegistered ? _email.text.trim() : null);
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +137,9 @@ class _EmailSignupPageState extends ConsumerState<EmailSignupPage> {
             onPressed: _goToLogin,
           ),
           const SizedBox(height: AppSpacing.s16),
-          const AuthNote('입력한 이메일로 6자리 인증번호를 보내드려요.\n인증 후 이름을 입력하면 가입이 끝나요.'),
+          const AuthNote(
+            '입력한 이메일로 6자리 인증번호를 보내드려요.\n인증 후 이름을 입력하고 약관에 동의하면 가입이 끝나요.',
+          ),
         ],
       ),
     );

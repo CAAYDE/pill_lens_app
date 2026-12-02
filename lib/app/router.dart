@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/email/email_code_page.dart';
-import '../features/auth/presentation/email/email_login_page.dart';
+import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/email/email_name_page.dart';
 import '../features/auth/presentation/email/email_signup_page.dart';
 import '../features/auth/presentation/password/password_code_page.dart';
@@ -46,7 +46,9 @@ abstract final class Routes {
   static const emailSignup = '02-D';
   static const emailCode = '03-D';
   static const emailName = '04-b';
-  static const emailLogin = '02-E';
+
+  /// 로그인 후보 2(11/24): 이메일 로그인과 간편 로그인을 한 화면에 둔다.
+  static const login = '02-E';
   static const passwordEmail = '02-F';
   static const passwordCode = '02-F-1';
   static const passwordNew = '02-F-2';
@@ -86,7 +88,7 @@ abstract final class RoutePaths {
   static const emailSignup = '/signup/email';
   static const emailCode = '/signup/email/code';
   static const emailName = '/signup/email/name';
-  static const emailLogin = '/login/email';
+  static const login = '/login';
   static const passwordEmail = '/password';
   static const passwordCode = '/password/code';
   static const passwordNew = '/password/new';
@@ -135,7 +137,7 @@ abstract final class RoutePaths {
     emailSignup,
     emailCode,
     emailName,
-    emailLogin,
+    login,
     socialProfile,
   };
 
@@ -226,10 +228,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const EmailNamePage(),
       ),
       GoRoute(
-        name: Routes.emailLogin,
-        path: RoutePaths.emailLogin,
-        builder: (context, state) =>
-            EmailLoginPage(initialEmail: state.extra as String?),
+        name: Routes.login,
+        path: RoutePaths.login,
+        builder: (context, state) => const LoginPage(),
       ),
       GoRoute(
         name: Routes.passwordEmail,
