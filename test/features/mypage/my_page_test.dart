@@ -14,9 +14,12 @@ import 'package:pilllens/features/mypage/presentation/password_change_page.dart'
 import 'package:pilllens/features/mypage/presentation/profile_edit_page.dart';
 import 'package:pilllens/features/onboarding/presentation/start_page.dart';
 import 'package:pilllens/features/onboarding/presentation/terms_page.dart';
+import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_flow.dart';
+import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/prescription_fakes.dart';
 
 class _Setup {
   _Setup(this.repository, this.social, this.storage);
@@ -49,6 +52,9 @@ Future<_Setup> _openMyPage(
         tokenStorageProvider.overrideWithValue(storage),
         socialSignInClientProvider.overrideWithValue(social),
         authRepositoryProvider.overrideWithValue(repository),
+        prescriptionRepositoryProvider.overrideWithValue(
+          MemoryPrescriptionRepository(SamplePrescriptions.imported),
+        ),
       ],
       child: const PillLensApp(),
     ),
@@ -133,6 +139,27 @@ void main() {
       expect(find.text('로그아웃했어요'), findsOneWidget);
       expect(setup.storage.refresh, isNull);
     });
+
+    testWidgets('로그아웃하면 처방 목록과 확인 중이던 값을 비운다', (tester) async {
+      await _openMyPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MyPage)),
+      );
+      expect(await container.read(prescriptionsProvider.future), hasLength(3));
+      container
+          .read(prescriptionImportDraftProvider.notifier)
+          .begin(fromOnboarding: false);
+      container
+          .read(prescriptionImportDraftProvider.notifier)
+          .completed(SamplePrescriptions.imported);
+
+      await _tap(tester, '로그아웃');
+      await _tap(tester, '로그아웃');
+
+      expect(find.byType(StartPage), findsOneWidget);
+      expect(await container.read(prescriptionsProvider.future), isEmpty);
+      expect(container.read(prescriptionImportDraftProvider).results, isEmpty);
+    });
   });
 
   group('회원 탈퇴 (3-3)', () {
@@ -148,6 +175,11 @@ void main() {
       expect(setup.social.unlinked, [SocialProvider.kakao]);
       expect(setup.storage.refresh, isNull);
       expect(find.byType(StartPage), findsOneWidget);
+      // 서버는 탈퇴하면 처방도 지운다(#57). 앱에 남은 목록도 비운다.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(StartPage)),
+      );
+      expect(await container.read(prescriptionsProvider.future), isEmpty);
     });
 
     testWidgets('서버 호출이 실패하면 로그인을 유지한다', (tester) async {

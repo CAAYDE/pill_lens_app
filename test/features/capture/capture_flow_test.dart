@@ -18,9 +18,11 @@ import 'package:pilllens/features/capture/presentation/identifying_page.dart';
 import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
+import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/prescription_fakes.dart';
 
 /// 1x1 PNG. 화면에 그리기만 하면 돼서 형식은 상관없다.
 final _pixel = base64Decode(
@@ -114,8 +116,9 @@ const _noPills = IdentifyResult(imageWidth: 2000, imageHeight: 1500, pills: []);
 
 Future<ProviderContainer> _pumpApp(
   WidgetTester tester,
-  _FakeIdentify identify,
-) async {
+  _FakeIdentify identify, {
+  MemoryPrescriptionRepository? prescriptions,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -132,6 +135,9 @@ Future<ProviderContainer> _pumpApp(
       photoNormalizerProvider.overrideWithValue(_FakeNormalizer()),
       identifyRepositoryProvider.overrideWithValue(identify),
       availableCamerasProvider.overrideWithValue(() async => []),
+      prescriptionRepositoryProvider.overrideWithValue(
+        prescriptions ?? MemoryPrescriptionRepository(),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -178,6 +184,42 @@ void main() {
       await _tap(tester, find.byTooltip('닫기'));
       expect(router.state.matchedLocation, RoutePaths.home);
     }
+  });
+
+  testWidgets('식별 후보(candidates)는 서버에 저장된 처방의 약 코드에서 나온다 (#99)', (
+    tester,
+  ) async {
+    final identify = _FakeIdentify([_noPills]);
+    final prescriptions = MemoryPrescriptionRepository([
+      ...SamplePrescriptions.imported,
+      SamplePrescriptions.oct29Photo,
+    ]);
+    final container = await _pumpApp(
+      tester,
+      identify,
+      prescriptions: prescriptions,
+    );
+    await _afterShot(tester, container);
+
+    // 예시 처방 중 카탈로그에 연결된(itemSeq 있는) 약만 보낸다.
+    expect(identify.sentCandidates.single, ['202200407', '202106092']);
+  });
+
+  testWidgets('처방 목록을 못 읽으면 후보 없이 식별한다', (tester) async {
+    final identify = _FakeIdentify([_noPills]);
+    final prescriptions = MemoryPrescriptionRepository(
+      SamplePrescriptions.imported,
+    )..listError = apiError(ApiErrorCode.network);
+    final container = await _pumpApp(
+      tester,
+      identify,
+      prescriptions: prescriptions,
+    );
+    await _afterShot(tester, container);
+
+    expect(identify.sentCandidates.single, isEmpty);
+    // 실패해 있던 목록은 촬영할 때 한 번 더 읽는다.
+    expect(prescriptions.fetchListCount, 2);
   });
 
   testWidgets('검출 확인을 거쳐 결과에 빠진 약을 숨기지 않고 보인다', (tester) async {
