@@ -96,6 +96,13 @@ class _LinkedPrescriptions implements PrescriptionRepository {
     final item = await _base.fetchPrescription(id);
     return item == null ? null : _link(item);
   }
+
+  @override
+  Future<List<Prescription>> savePrescriptions(List<Prescription> items) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deletePrescription(String id) => throw UnimplementedError();
 }
 
 class _FakeCatalog implements CatalogRepository {

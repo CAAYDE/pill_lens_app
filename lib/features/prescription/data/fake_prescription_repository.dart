@@ -124,4 +124,11 @@ class FakePrescriptionRepository implements PrescriptionRepository {
     }
     return null;
   }
+
+  @override
+  Future<List<Prescription>> savePrescriptions(List<Prescription> items) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deletePrescription(String id) => throw UnimplementedError();
 }
