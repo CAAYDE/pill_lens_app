@@ -14,9 +14,11 @@ import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_flow.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_identity_page.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
+import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/prescription_fakes.dart';
 
 class FakeImportRepository implements PrescriptionImportRepository {
   /// 완료 호출마다 앞에서부터 하나씩 꺼낸다. ApiException이면 던지고, 목록이면 돌려준다.
@@ -94,7 +96,10 @@ final _imported = [
   }, id: 'import-b'),
 ];
 
-Future<FakeImportRepository> _pumpApp(WidgetTester tester) async {
+Future<FakeImportRepository> _pumpApp(
+  WidgetTester tester, {
+  MemoryPrescriptionRepository? prescriptions,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -112,6 +117,9 @@ Future<FakeImportRepository> _pumpApp(WidgetTester tester) async {
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
         prescriptionImportRepositoryProvider.overrideWithValue(repository),
+        prescriptionRepositoryProvider.overrideWithValue(
+          prescriptions ?? MemoryPrescriptionRepository(),
+        ),
       ],
       child: const PillLensApp(),
     ),
@@ -465,6 +473,133 @@ void main() {
     expect(find.byType(ImportReviewPage), findsOneWidget);
     expect(find.text('모노로바정5밀리그램'), findsNothing);
     expect(find.text('약 1개'), findsNWidgets(2));
+  });
+
+  group('09 서버 저장 (#99)', () {
+    /// 마이페이지 「처방 추가」로 불러와 09까지 간다.
+    Future<void> importToReview(WidgetTester tester) async {
+      await _openIdentityFromMyPage(tester);
+      await _fillIdentity(tester);
+      await _tap(tester, find.text('인증 요청 보내기'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImportReviewPage), findsOneWidget);
+    }
+
+    testWidgets('불러오기 원본에 source만 붙여 보내고, 뺀 약은 보내지 않는다', (tester) async {
+      final prescriptions = MemoryPrescriptionRepository();
+      await _pumpApp(tester, prescriptions: prescriptions);
+      await importToReview(tester);
+
+      await _tap(tester, find.bySemanticsLabel('모노로바정5밀리그램 빼기'));
+      await tester.pumpAndSettle();
+      await _tap(
+        tester,
+        find.descendant(of: find.byType(Dialog), matching: find.text('빼기')),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('확인하고 다음으로'));
+      await tester.pumpAndSettle();
+
+      expect(prescriptions.saveRequests, [
+        [
+          {
+            'dispensedDate': '2026-10-02',
+            'pharmacy': '우성약국',
+            'prescriber': '화성유일병원',
+            'source': 'EASY_AUTH',
+            'drugs': [
+              // 화면은 「1회 1정」이지만 원본 값 그대로 보낸다.
+              {
+                'name': '텔미텐션플러스정80/12.5밀리그램',
+                'content': '1정',
+                'oneDose': '1',
+                'dailyDoses': '1',
+                'totalDosingDays': '84',
+              },
+            ],
+          },
+          {
+            'dispensedDate': '2026-08-14',
+            'pharmacy': '다산메가약국',
+            'source': 'EASY_AUTH',
+            'drugs': [
+              {'name': '로바르탄정5/80밀리그램', 'oneDose': '0.50', 'content': '1정'},
+            ],
+          },
+        ],
+      ]);
+      // 저장하면 불러온 값은 버린다.
+      expect(find.byType(MyPage), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MyPage)),
+      );
+      final draft = container.read(prescriptionImportDraftProvider);
+      expect(draft.results, isEmpty);
+      expect(draft.identity, isEmpty);
+
+      // 홈은 서버에 저장된 목록을 보인다.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('우성약국\n화성유일병원'), findsOneWidget);
+      expect(find.text('약 1개'), findsNWidgets(2));
+    });
+
+    testWidgets('같은 처방을 다시 불러와 저장해도 쌓이지 않고 id가 바뀐다', (tester) async {
+      final prescriptions = MemoryPrescriptionRepository(
+        const [],
+        () => DateTime(2026, 12, 2),
+      );
+      await _pumpApp(tester, prescriptions: prescriptions);
+      await importToReview(tester);
+      await _tap(tester, find.text('확인하고 다음으로'));
+      await tester.pumpAndSettle();
+      final firstIds = prescriptions.items.map((p) => p.id).toList();
+      expect(firstIds, hasLength(2));
+
+      // 「처방 2건을 불러왔어요」 토스트가 버튼을 가리지 않게 사라질 때까지 기다린다.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await importToReview(tester);
+      await _tap(tester, find.text('확인하고 다음으로'));
+      await tester.pumpAndSettle();
+
+      final secondIds = prescriptions.items.map((p) => p.id).toList();
+      expect(secondIds, hasLength(2));
+      expect(secondIds.toSet().intersection(firstIds.toSet()), isEmpty);
+      // 저장 뒤 목록을 새로 읽어 홈 카드도 새 id를 가리킨다.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.text('우성약국\n화성유일병원'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomePage)),
+      );
+      final listed = await container.read(prescriptionsProvider.future);
+      expect(listed.map((p) => p.id), secondIds);
+    });
+
+    testWidgets('저장에 실패하면 09에 그대로 남고, 다시 누르면 저장된다', (tester) async {
+      final prescriptions = MemoryPrescriptionRepository()
+        ..saveError = apiError(ApiErrorCode.network, '인터넷 연결을 확인해 주세요');
+      await _pumpApp(tester, prescriptions: prescriptions);
+      await importToReview(tester);
+
+      await _tap(tester, find.text('확인하고 다음으로'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImportReviewPage), findsOneWidget);
+      expect(find.text('처방을 저장하지 못했어요.\n인터넷 연결을 확인해 주세요'), findsOneWidget);
+      expect(find.text('약 2개'), findsOneWidget);
+      expect(prescriptions.items, isEmpty);
+
+      prescriptions.saveError = null;
+      await _tap(tester, find.text('확인하고 다음으로'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MyPage), findsOneWidget);
+      expect(prescriptions.items, hasLength(2));
+      expect(prescriptions.saveRequests, hasLength(2));
+    });
   });
 
   test('응답의 투약량은 함량 단위를 붙이고 소수는 줄인다', () {

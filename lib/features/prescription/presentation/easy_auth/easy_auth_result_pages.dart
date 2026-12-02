@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/network/api_error.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_confirm_dialog.dart';
+import '../../../../core/widgets/app_error_text.dart';
 import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/manual_registration.dart';
@@ -69,57 +71,109 @@ class EasyAuthFailedPage extends ConsumerWidget {
   }
 }
 
-/// 09. 불러온 처방을 확인한다. 서버 저장 API가 없어 「확인하고 다음으로」를 누르면 이번 실행 동안만 남는다.
-/// 05-C 직접 입력에서 왔으면 이미 등록된 약을 건너뛰고 09-D 처방 등록 완료로 간다.
-// TODO(api): 처방 저장 API(#46, #86)가 생기면 여기서 서버로 보낸다.
-class ImportReviewPage extends ConsumerWidget {
+/// 09. 불러오거나 직접 입력한 처방을 확인하고 「확인하고 다음으로」에서 서버에 저장한다(백엔드 #99).
+///
+/// 저장에 성공한 뒤에만 다음 화면으로 간다. 실패하면 이 화면에 그대로 두어 확인한 내용을 잃지 않는다.
+/// 저장하는 동안 버튼, 빼기, 뒤로 가기를 막는다(직접 입력은 두 번 보내면 두 번 저장됨, #55).
+/// 05-C 직접 입력에서 왔으면 서버 목록에 이미 있는 약을 건너뛰고 09-D 처방 등록 완료로 간다.
+class ImportReviewPage extends ConsumerStatefulWidget {
   const ImportReviewPage({super.key});
 
-  Future<void> _confirmManual(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<ImportReviewPage> createState() => _ImportReviewPageState();
+}
+
+class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
+  bool _saving = false;
+
+  /// 저장 실패 안내. 서버 error.message를 그대로 붙인다.
+  String? _error;
+
+  Future<void> _confirm() async {
+    if (_saving) return;
     final draft = ref.read(prescriptionImportDraftProvider);
-    if (draft.results.isEmpty) {
+    if (draft.manual && draft.results.isEmpty) {
       // 09-B에서 모두 뺐으면 등록할 것이 없어 05-C로 돌아간다.
       Navigator.maybePop(context);
       return;
     }
-    List<Prescription> registered;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
-      registered = await ref.read(prescriptionsProvider.future);
-    } on Object {
-      registered = ref.read(sessionPrescriptionsProvider);
+      if (draft.manual) {
+        await _saveManual(draft);
+      } else {
+        await _saveImported(draft);
+      }
+    } on ApiException catch (error) {
+      // 어떤 코드든 이 화면에 머물러 다시 누를 수 있게 한다. 토큰 만료(COMMON_UNAUTHORIZED)는
+      // 인터셉터가 refresh하고, 그래도 안 되면 로그아웃시켜 01로 보낸다.
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '처방을 저장하지 못했어요.\n${error.message}';
+      });
     }
-    if (!context.mounted) return;
-    final result = registerSkippingDuplicates(
-      draft.results,
-      registered: registered,
-    );
-    final added = result.added;
-    if (added != null) {
-      ref.read(sessionPrescriptionsProvider.notifier).addAll([added]);
-    }
-    ref.read(prescriptionImportDraftProvider.notifier).clear();
-    context.goNamed(Routes.prescriptionAdded, extra: result);
   }
 
-  void _confirm(BuildContext context, WidgetRef ref) {
-    final draft = ref.read(prescriptionImportDraftProvider);
-    if (draft.manual) {
-      _confirmManual(context, ref);
-      return;
+  /// 간편인증. 남긴 처방을 한 번에 보낸다. 서버가 최근 1년 간편인증 처방을 이것으로 바꾼다.
+  Future<void> _saveImported(PrescriptionImportDraft draft) async {
+    final results = draft.results;
+    var saved = const <Prescription>[];
+    // 불러온 처방이 없거나 모두 뺐으면 보낼 것이 없다(서버는 빈 요청을 받지 않음).
+    if (results.isNotEmpty) {
+      saved = await ref
+          .read(prescriptionRepositoryProvider)
+          .savePrescriptions(results);
+      // 다시 저장하면 id가 바뀌므로 목록을 새로 읽는다.
+      ref.invalidate(prescriptionsProvider);
     }
-    ref.read(sessionPrescriptionsProvider.notifier).addAll(draft.results);
+    if (!mounted) return;
+    final flow = ref.read(prescriptionImportDraftProvider.notifier);
     if (draft.fromOnboarding) {
+      flow.saved(saved);
       context.goNamed(Routes.shootingGuide);
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
-    final count = draft.results.length;
     leaveEasyAuth(context, ref);
-    showAppToastOn(messenger, count == 0 ? '불러온 처방이 없어요' : '처방 $count건을 불러왔어요');
+    showAppToastOn(
+      messenger,
+      saved.isEmpty ? '불러온 처방이 없어요' : '처방 ${saved.length}건을 불러왔어요',
+    );
+  }
+
+  /// 직접 입력. 서버 목록에 이미 있는 약(같은 itemSeq)은 빼고 남은 약만 처방 1건으로 저장한다(05-M).
+  /// 서버는 중복을 확인하지 않아 앱이 저장 직전에 목록을 새로 읽어 비교한다(#55, #99).
+  Future<void> _saveManual(PrescriptionImportDraft draft) async {
+    final repository = ref.read(prescriptionRepositoryProvider);
+    final registered = await repository.fetchPrescriptions();
+    final result = registerSkippingDuplicates(
+      draft.results,
+      registered: registered,
+    );
+    var added = result.added;
+    if (added != null) {
+      added = (await repository.savePrescriptions([added])).first;
+      ref.invalidate(prescriptionsProvider);
+    }
+    if (!mounted) return;
+    ref.read(prescriptionImportDraftProvider.notifier).clear();
+    context.goNamed(
+      Routes.prescriptionAdded,
+      extra: PrescriptionAddResult(
+        source: result.source,
+        registeredAt: added?.date ?? result.registeredAt,
+        added: added,
+        skipped: result.skipped,
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final results = ref.watch(
@@ -128,46 +182,64 @@ class ImportReviewPage extends ConsumerWidget {
     final manual = ref.watch(
       prescriptionImportDraftProvider.select((draft) => draft.manual),
     );
-    return Scaffold(
-      backgroundColor: AppColors.bgSurface,
-      appBar: const AppHeader(title: '처방 내역 확인'),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.s16,
-                    children: [
-                      Text(
-                        manual ? '추가한 약을 확인해 주세요' : '불러온 처방을 확인해 주세요',
-                        style: textTheme.headlineSmall,
+    final error = _error;
+    return PopScope(
+      // 저장 중에 나가면 저장 결과를 화면에 보일 수 없어 막는다.
+      canPop: !_saving,
+      child: Scaffold(
+        backgroundColor: AppColors.bgSurface,
+        appBar: const AppHeader(title: '처방 내역 확인'),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.s12,
+                    ),
+                    child: AbsorbPointer(
+                      // 저장 중에는 빼기를 막아 보낸 내용과 화면이 달라지지 않게 한다.
+                      absorbing: _saving,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: AppSpacing.s16,
+                        children: [
+                          Text(
+                            manual ? '추가한 약을 확인해 주세요' : '불러온 처방을 확인해 주세요',
+                            style: textTheme.headlineSmall,
+                          ),
+                          if (results.isEmpty)
+                            Text(
+                              manual
+                                  ? '추가한 약을 모두 뺐어요.'
+                                  : '최근 1년 동안 불러올 처방이 없어요.',
+                              style: muted,
+                            )
+                          else
+                            // 목록은 늘 최신순이라 정렬 표시는 두지 않는다(11/25).
+                            for (final item in results)
+                              _ReviewCard(prescription: item),
+                        ],
                       ),
-                      if (results.isEmpty)
-                        Text(
-                          manual ? '추가한 약을 모두 뺐어요.' : '최근 1년 동안 불러올 처방이 없어요.',
-                          style: muted,
-                        )
-                      else
-                        // 목록은 늘 최신순이라 정렬 표시는 두지 않는다(11/25).
-                        for (final item in results)
-                          _ReviewCard(prescription: item),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.s12),
-              AppButton(
-                label: '확인하고 다음으로',
-                onPressed: () => _confirm(context, ref),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-            ],
+                if (error != null) ...[
+                  const SizedBox(height: AppSpacing.s12),
+                  AppErrorText(error),
+                ],
+                const SizedBox(height: AppSpacing.s12),
+                AppButton(
+                  label: '확인하고 다음으로',
+                  loading: _saving,
+                  onPressed: _confirm,
+                ),
+                const SizedBox(height: AppSpacing.s16),
+              ],
+            ),
           ),
         ),
       ),
@@ -344,13 +416,10 @@ class ShootingGuidePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
-    final results = ref.watch(
-      prescriptionImportDraftProvider.select((draft) => draft.results),
-    );
-    final drugCount = results.fold<int>(
-      0,
-      (sum, item) => sum + item.drugs.length,
-    );
+    // 09에서 서버에 저장한 건수(저장하면 불러온 값은 버리고 건수만 남는다).
+    final saved =
+        ref.watch(prescriptionImportDraftProvider.select((d) => d.saved)) ??
+        (prescriptions: 0, drugs: 0);
 
     void goHome() {
       ref.read(prescriptionImportDraftProvider.notifier).clear();
@@ -399,7 +468,7 @@ class ShootingGuidePage extends ConsumerWidget {
         children: [
           ServiceInfoBox(
             title: '내가 먹는 약! 한눈에',
-            message: '불러온 처방 ${results.length}건, 약 $drugCount개',
+            message: '불러온 처방 ${saved.prescriptions}건, 약 ${saved.drugs}개',
             children: [
               check('불러온 처방 정보로 알약 식별 후보를 좁혀요'),
               check('홈에서 바로 촬영을 시작할 수 있어요'),

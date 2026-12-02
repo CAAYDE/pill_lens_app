@@ -14,6 +14,7 @@ import '../../../core/network/api_error.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../domain/identify_models.dart';
+import '../../prescription/presentation/prescription_providers.dart';
 import 'capture_providers.dart';
 import 'widgets/capture_layout.dart';
 import 'widgets/pill_photo.dart';
@@ -103,14 +104,13 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
       });
     }
 
+    final candidates = await _candidates();
+    if (!mounted) return;
     final IdentifyResult result;
     try {
       result = await ref
           .read(identifyRepositoryProvider)
-          .identify(
-            photo,
-            candidates: ref.read(prescriptionCandidatesProvider),
-          );
+          .identify(photo, candidates: candidates);
     } on ApiException catch (error) {
       _fail(_apiFailure(error));
       return;
@@ -118,6 +118,20 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
     if (!mounted) return;
     setState(() => _step = _Step.done);
     _finish(photo, result);
+  }
+
+  /// 서버에 저장된 처방의 약 코드. 처방 목록을 못 읽으면 후보 없이 식별한다
+  /// (처방이 없는 사람과 같고, 판정 기준은 AI 서버가 그대로 지킨다).
+  Future<List<String>> _candidates() async {
+    // 앞서 목록 읽기가 실패해 있으면 이번 촬영에서 한 번 더 읽는다.
+    if (ref.read(prescriptionsProvider).hasError) {
+      ref.invalidate(prescriptionsProvider);
+    }
+    try {
+      return await ref.read(prescriptionCandidatesProvider.future);
+    } on ApiException {
+      return const [];
+    }
   }
 
   void _finish(NormalizedPhoto photo, IdentifyResult result) {

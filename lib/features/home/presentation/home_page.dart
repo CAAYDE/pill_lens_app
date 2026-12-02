@@ -38,16 +38,17 @@ class HomePage extends ConsumerWidget {
     if (exit) await SystemNavigator.pop();
   }
 
-  /// 디버그 빌드 전용. Fake 데이터의 홈 상태를 다음 것으로 바꾼다.
-  void _cycleScenario(BuildContext context, WidgetRef ref) {
+  /// 디버그 빌드 전용. Fake 최근 확인 기록(1-d)을 보이거나 숨긴다.
+  /// 처방 카드는 서버 목록이라 여기서 바꾸지 않는다.
+  void _toggleRecords(BuildContext context, WidgetRef ref) {
     final repository = ref.read(homeRepositoryProvider);
     if (repository is! FakeHomeRepository) return;
-    const all = HomeScenario.values;
-    repository.scenario = all[(repository.scenario.index + 1) % all.length];
-    ref
-      ..invalidate(homeDataProvider)
-      ..invalidate(prescriptionsProvider);
-    showAppToast(context, '홈 상태: ${repository.scenario.name}');
+    repository.showRecords = !repository.showRecords;
+    ref.invalidate(homeDataProvider);
+    showAppToast(
+      context,
+      '최근 확인 기록 예시: ${repository.showRecords ? '보임' : '숨김'}',
+    );
   }
 
   @override
@@ -82,7 +83,7 @@ class HomePage extends ConsumerWidget {
             _HomeHeader(
               onMyPage: () => context.pushNamed(Routes.myPage),
               onLogoLongPress: kDebugMode
-                  ? () => _cycleScenario(context, ref)
+                  ? () => _toggleRecords(context, ref)
                   : null,
             ),
             Expanded(
@@ -105,7 +106,9 @@ class HomePage extends ConsumerWidget {
                       AsyncData(:final value) => _sections(context, value),
                       AsyncError() => [
                         _LoadFailed(
-                          onRetry: () => ref.invalidate(homeDataProvider),
+                          onRetry: () => ref
+                            ..invalidate(prescriptionsProvider)
+                            ..invalidate(homeDataProvider),
                         ),
                       ],
                       _ => const <Widget>[],

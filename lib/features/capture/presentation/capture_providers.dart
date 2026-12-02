@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/image/photo_normalizer.dart';
-import '../../prescription/presentation/easy_auth/easy_auth_flow.dart';
+import '../../prescription/presentation/prescription_providers.dart';
 import '../data/api_identify_repository.dart';
 import '../domain/identify_models.dart';
 import '../domain/identify_repository.dart';
@@ -19,14 +19,18 @@ final photoNormalizerProvider = Provider<PhotoNormalizer>(
 );
 
 /// 식별 요청에 같이 보낼 내 처방 약 코드(#89 「candidates는 꼭 보내 주세요」).
-///
-/// 간편인증으로 실제로 불러온 처방만 쓴다. Fake 처방의 코드를 보내면 실제 사진의 판정이
-/// 엉뚱한 후보 안에서 나온다. 처방 저장 API(#86)가 생기면 저장된 처방도 합친다.
-final prescriptionCandidatesProvider = Provider<List<String>>(
-  (ref) => [
-    for (final prescription in ref.watch(sessionPrescriptionsProvider))
-      for (final drug in prescription.drugs) ?drug.itemSeq,
-  ],
+/// 서버에 저장된 처방 목록의 itemSeq에서 나온다(#99). 카탈로그에 연결 안 된 약은 코드가 없어 빠진다.
+/// 중복은 식별 저장소가 거른다.
+final prescriptionCandidatesProvider = FutureProvider<List<String>>(
+  (ref) async {
+    final prescriptions = await ref.watch(prescriptionsProvider.future);
+    return [
+      for (final prescription in prescriptions)
+        for (final drug in prescription.drugs) ?drug.itemSeq,
+    ];
+  },
+  // 처방 목록이 실패하면 식별을 기다리게 하지 않고 바로 후보 없이 보낸다.
+  retry: (retryCount, error) => null,
 );
 
 /// 결과 화면의 알약 하나. 「이 알만 다시 찍기」를 했으면 [photo]가 새 사진이다.
