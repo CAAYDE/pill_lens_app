@@ -150,36 +150,27 @@ class _IdentityNumberFieldState extends State<IdentityNumberField> {
 
   IdentityKeypadController get _controller => widget.controller;
 
+  /// 키패드 열림과 두 칸의 값. 하나라도 바뀌면 다시 그린다.
+  static Listenable _watched(IdentityKeypadController controller) =>
+      Listenable.merge([controller, controller.front, controller.back]);
+
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_onChanged);
-    _controller.front.addListener(_onChanged);
-    _controller.back.addListener(_onChanged);
+    _watched(_controller).addListener(_onChanged);
   }
 
   @override
   void didUpdateWidget(IdentityNumberField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      for (final listenable in [
-        oldWidget.controller,
-        oldWidget.controller.front,
-        oldWidget.controller.back,
-      ]) {
-        listenable.removeListener(_onChanged);
-      }
-      _controller.addListener(_onChanged);
-      _controller.front.addListener(_onChanged);
-      _controller.back.addListener(_onChanged);
-    }
+    if (oldWidget.controller == widget.controller) return;
+    _watched(oldWidget.controller).removeListener(_onChanged);
+    _watched(_controller).addListener(_onChanged);
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onChanged);
-    _controller.front.removeListener(_onChanged);
-    _controller.back.removeListener(_onChanged);
+    _watched(_controller).removeListener(_onChanged);
     super.dispose();
   }
 
