@@ -93,12 +93,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       body: SafeArea(
         child: AutofillGroup(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s24,
-              AppSpacing.s24,
-              AppSpacing.s24,
-              AppSpacing.s24,
-            ),
+            padding: const EdgeInsets.all(AppSpacing.s24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpacing.s20,
@@ -134,9 +129,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     child: AppButton(
                       label: '로그인',
                       loading: _busy,
-                      onPressed: _email.text.isEmpty || _password.text.isEmpty
-                          ? null
-                          : _submit,
+                      onPressed: _canSubmit ? _submit : null,
                     ),
                   ),
                 ),

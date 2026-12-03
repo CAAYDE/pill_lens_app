@@ -11,6 +11,7 @@ import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/storage/app_prefs.dart';
+import '../../../core/storage/token_storage.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -27,40 +28,59 @@ class SocialSignupTermsArgs {
   final String name;
 }
 
+/// 가입 API를 부르고 로그인 상태로 만든다. 갈 곳은 라우터가 정한다(방금 가입했으면 05).
+/// 실패하면 서버 문구를 토스트로 보이고, [backToLogin] 코드면 로그인 화면으로 돌아간다.
+Future<void> _completeSignup(
+  BuildContext context,
+  WidgetRef ref, {
+  required Future<TokenPair> Function() signup,
+  required LoginMethod method,
+  required Set<ApiErrorCode> backToLogin,
+}) async {
+  try {
+    final tokens = await signup();
+    await ref
+        .read(sessionProvider.notifier)
+        .establish(tokens, method, signedUp: true);
+  } on ApiException catch (exception) {
+    if (!context.mounted) return;
+    showAppToast(context, exception.message);
+    if (backToLogin.contains(exception.code)) {
+      popUntilRoute(context, Routes.login);
+    }
+  }
+}
+
 /// 04-b-T 이메일 가입 약관 동의. 이메일, 비밀번호, 인증 토큰은 가입 흐름 draft에 있다.
 class EmailSignupTermsPage extends ConsumerWidget {
   const EmailSignupTermsPage({super.key, required this.name});
 
   final String name;
 
-  Future<void> _signup(BuildContext context, WidgetRef ref) async {
-    final draft = ref.read(emailSignupDraftProvider);
-    try {
-      final tokens = await ref
-          .read(authRepositoryProvider)
-          .signupWithEmail(
-            email: draft.email,
-            password: draft.password,
-            name: name,
-            emailVerificationToken: draft.verificationToken,
-          );
-      await ref
-          .read(sessionProvider.notifier)
-          .establish(tokens, LoginMethod.email, signedUp: true);
-    } on ApiException catch (exception) {
-      if (!context.mounted) return;
-      showAppToast(context, exception.message);
-      // 인증 토큰은 30분이라 지나면 이메일 입력부터 다시 해야 한다.
-      if (exception.code == ApiErrorCode.emailVerificationInvalid ||
-          exception.code == ApiErrorCode.authEmailAlreadyExists) {
-        popUntilRoute(context, Routes.login);
-      }
-    }
-  }
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      SignupTermsView(onAgree: () => _signup(context, ref));
+  Widget build(BuildContext context, WidgetRef ref) => SignupTermsView(
+    onAgree: () {
+      final draft = ref.read(emailSignupDraftProvider);
+      return _completeSignup(
+        context,
+        ref,
+        signup: () => ref
+            .read(authRepositoryProvider)
+            .signupWithEmail(
+              email: draft.email,
+              password: draft.password,
+              name: name,
+              emailVerificationToken: draft.verificationToken,
+            ),
+        method: LoginMethod.email,
+        // 인증 토큰은 30분이라 지나면 이메일 입력부터 다시 해야 한다.
+        backToLogin: const {
+          ApiErrorCode.emailVerificationInvalid,
+          ApiErrorCode.authEmailAlreadyExists,
+        },
+      );
+    },
+  );
 }
 
 /// 04-T 소셜 가입 약관 동의. 이메일 가입과 같은 화면이다.
@@ -69,30 +89,22 @@ class SocialSignupTermsPage extends ConsumerWidget {
 
   final SocialSignupTermsArgs args;
 
-  Future<void> _signup(BuildContext context, WidgetRef ref) async {
-    try {
-      final tokens = await ref
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SignupTermsView(
+    onAgree: () => _completeSignup(
+      context,
+      ref,
+      signup: () => ref
           .read(authRepositoryProvider)
           .completeSocialSignup(
             signupToken: args.signup.signupToken,
             name: args.name,
-          );
-      await ref
-          .read(sessionProvider.notifier)
-          .establish(tokens, args.signup.provider.loginMethod, signedUp: true);
-    } on ApiException catch (exception) {
-      if (!context.mounted) return;
-      showAppToast(context, exception.message);
+          ),
+      method: args.signup.provider.loginMethod,
       // 가입 토큰은 10분이라 지나면 로그인부터 다시 해야 한다.
-      if (exception.code == ApiErrorCode.authInvalidSignupToken) {
-        popUntilRoute(context, Routes.login);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      SignupTermsView(onAgree: () => _signup(context, ref));
+      backToLogin: const {ApiErrorCode.authInvalidSignupToken},
+    ),
+  );
 }
 
 /// 약관 동의 화면 본문. 이메일 가입과 소셜 가입이 같이 쓴다.
