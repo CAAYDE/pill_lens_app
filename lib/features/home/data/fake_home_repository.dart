@@ -9,7 +9,7 @@ class FakeHomeRepository implements HomeRepository {
   /// 디버그 빌드에서 홈 로고를 길게 누르면 바뀐다(1-d 확인용).
   bool showRecords;
 
-  static final records = [
+  static final _records = [
     HomeCheckRecord(
       takenAt: DateTime(2026, 12, 18, 10, 59),
       detectedCount: 4,
@@ -24,5 +24,5 @@ class FakeHomeRepository implements HomeRepository {
 
   @override
   Future<List<HomeCheckRecord>> fetchRecords() async =>
-      showRecords ? records : const [];
+      showRecords ? _records : const [];
 }

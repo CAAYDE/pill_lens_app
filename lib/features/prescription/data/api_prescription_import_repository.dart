@@ -3,8 +3,6 @@ import '../domain/prescription_import.dart';
 import '../domain/prescription_models.dart';
 import 'prescription_json.dart';
 
-export 'prescription_json.dart' show importedPrescriptionFromJson;
-
 class ApiPrescriptionImportRepository implements PrescriptionImportRepository {
   ApiPrescriptionImportRepository(this._client);
 

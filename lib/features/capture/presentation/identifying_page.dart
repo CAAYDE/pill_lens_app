@@ -82,6 +82,9 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
       _step = _photo == null ? _Step.preparing : _Step.sending;
     });
 
+    // 처방 목록은 사진 변환과 동시에 받기 시작한다(식별 요청 앞에 기다리는 시간을 줄임).
+    final candidates = _candidates();
+
     var photo = _photo;
     if (photo == null) {
       try {
@@ -104,13 +107,13 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
       });
     }
 
-    final candidates = await _candidates();
+    final codes = await candidates;
     if (!mounted) return;
     final IdentifyResult result;
     try {
       result = await ref
           .read(identifyRepositoryProvider)
-          .identify(photo, candidates: candidates);
+          .identify(photo, candidates: codes);
     } on ApiException catch (error) {
       _fail(_apiFailure(error));
       return;
@@ -129,7 +132,8 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
     }
     try {
       return await ref.read(prescriptionCandidatesProvider.future);
-    } on ApiException {
+    } catch (_) {
+      // 사진 변환이 실패하면 이 결과는 기다리지 않고 버려진다. 어떤 실패든 여기서 끝낸다.
       return const [];
     }
   }

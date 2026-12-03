@@ -33,7 +33,9 @@ final prescriptionProvider = FutureProvider.autoDispose
       if (ref.watch(sessionProvider) != SessionStatus.authenticated) {
         return null;
       }
-      final pending = ref.watch(prescriptionImportDraftProvider).results;
+      final pending = ref.watch(
+        prescriptionImportDraftProvider.select((draft) => draft.results),
+      );
       for (final item in pending) {
         if (item.id == id) return item;
       }

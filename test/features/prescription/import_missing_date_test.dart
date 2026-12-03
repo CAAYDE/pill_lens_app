@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pilllens/features/prescription/data/api_prescription_import_repository.dart';
+import 'package:pilllens/features/prescription/data/prescription_json.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 

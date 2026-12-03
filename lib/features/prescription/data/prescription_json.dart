@@ -76,7 +76,7 @@ Map<String, Object?> prescriptionSaveJson(Prescription prescription) {
     'drugs': [
       for (final drug in prescription.drugs)
         if (drug.raw case final raw?)
-          {...raw}
+          raw
         else
           {
             'name': drug.name,
