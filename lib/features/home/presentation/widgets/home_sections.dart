@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../records/domain/medication_record.dart';
 import '../../domain/home_models.dart';
 
 const _family = AppTextStyles.fontFamily;
@@ -446,7 +447,7 @@ class HomeRegisterPrescriptionCard extends StatelessWidget {
   }
 }
 
-/// 최근 확인 기록 카드(1-d). 모르는 약이 있으면 점선 동그라미와 둘째 줄 문구로 함께 알린다.
+/// 최근 확인 기록 카드(1-d). 기록에는 확인한 약만 있어 그 수만 보인다(#103, 12/4 지호).
 class HomeCheckRecordCard extends StatelessWidget {
   const HomeCheckRecordCard({
     super.key,
@@ -454,30 +455,26 @@ class HomeCheckRecordCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final HomeCheckRecord record;
+  final MedicationRecord record;
   final VoidCallback onTap;
 
-  /// 표지에 들어가는 동그라미 수. 넘치면 모르는 약 자리를 먼저 남긴다.
+  /// 표지에 들어가는 동그라미 수.
   static const _maxDots = 4;
 
+  /// 바꾼 제목이 있으면 그것, 없으면 확인 시각 두 줄.
   String get _title {
+    if (record.title case final title?) return title;
     final at = record.takenAt;
     return '${at.year}년 ${at.month}월 ${at.day}일\n${at.hour}시 ${at.minute}분';
   }
 
-  String get _caption => record.unknownCount == 0
-      ? '${record.detectedCount}개 모두 식별'
-      : '${record.detectedCount}개 중 ${record.identifiedCount}개 식별\n'
-            '모르는 약 ${record.unknownCount}개';
-
   @override
   Widget build(BuildContext context) {
-    final shownUnknown = math.min(record.unknownCount, _maxDots);
-    final foundDots = math.min(record.identifiedCount, _maxDots - shownUnknown);
+    final dots = math.min(record.drugs.length, _maxDots);
 
     return _CoverCard(
       title: _title,
-      caption: _caption,
+      caption: '확인한 약 ${record.drugs.length}개',
       onTap: onTap,
       cover: Stack(
         children: [
@@ -502,15 +499,9 @@ class HomeCheckRecordCard extends StatelessWidget {
               child: Row(
                 spacing: 5,
                 children: [
-                  for (var i = 0; i < foundDots; i++)
+                  for (var i = 0; i < dots; i++)
                     SvgPicture.asset(
                       'assets/icons/pill_found.svg',
-                      width: 26,
-                      height: 26,
-                    ),
-                  for (var i = 0; i < shownUnknown; i++)
-                    Image.asset(
-                      'assets/icons/pill_unknown.png',
                       width: 26,
                       height: 26,
                     ),

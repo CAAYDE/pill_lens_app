@@ -12,9 +12,11 @@ import 'package:pilllens/features/catalog/presentation/drug_info_page.dart';
 import 'package:pilllens/features/catalog/presentation/dur_detail_page.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 /// 서버 응답 모양 그대로 만든 예시(문구는 식약처 원문 형식).
@@ -115,6 +117,9 @@ Future<_FakeCatalog> _pumpApp(WidgetTester tester) async {
         ),
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           _linkedPrescriptions(),
         ),

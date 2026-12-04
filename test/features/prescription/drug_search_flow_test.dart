@@ -19,9 +19,11 @@ import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_
 import 'package:pilllens/features/prescription/presentation/manual/drug_search_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 const _tylenol = CatalogSearchItem(
@@ -75,6 +77,9 @@ _pumpApp(WidgetTester tester) async {
       tokenStorageProvider.overrideWithValue(MemoryTokenStorage(refresh: 'r')),
       socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
       authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+      medicationRecordRepositoryProvider.overrideWithValue(
+        MemoryMedicationRecordRepository(),
+      ),
       prescriptionRepositoryProvider.overrideWithValue(prescriptions),
       catalogRepositoryProvider.overrideWithValue(catalog),
     ],

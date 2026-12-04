@@ -1,5 +1,4 @@
-// 화면 1 홈 (1, 1-b, 1-c, 1-d). 마이페이지 말고는 누르면 가는 화면이 아직 없다.
-import 'package:flutter/foundation.dart';
+// 화면 1 홈 (1, 1-b, 1-c, 1-d). 최근 확인 기록은 복용 기록 목록 API(#103).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,20 +11,14 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
-import '../../../core/widgets/app_toast.dart';
 import '../../prescription/presentation/prescription_providers.dart';
-import '../data/fake_home_repository.dart';
+import '../../records/presentation/record_providers.dart';
 import '../domain/home_models.dart';
 import 'home_providers.dart';
 import 'widgets/home_sections.dart';
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
-
-  /// 연결할 화면이 생기기 전까지 누르면 보이는 안내.
-  static const pendingMessage = '준비 중이에요';
-
-  void _pending(BuildContext context) => showAppToast(context, pendingMessage);
 
   /// 홈에서 뒤로 가기를 누르면 바로 닫지 않고 한 번 물어본다.
   Future<void> _confirmExit(BuildContext context) async {
@@ -36,19 +29,6 @@ class HomePage extends ConsumerWidget {
       confirmLabel: '종료',
     );
     if (exit) await SystemNavigator.pop();
-  }
-
-  /// 디버그 빌드 전용. Fake 최근 확인 기록(1-d)을 보이거나 숨긴다.
-  /// 처방 카드는 서버 목록이라 여기서 바꾸지 않는다.
-  void _toggleRecords(BuildContext context, WidgetRef ref) {
-    final repository = ref.read(homeRepositoryProvider);
-    if (repository is! FakeHomeRepository) return;
-    repository.showRecords = !repository.showRecords;
-    ref.invalidate(homeDataProvider);
-    showAppToast(
-      context,
-      '최근 확인 기록 예시: ${repository.showRecords ? '보임' : '숨김'}',
-    );
   }
 
   @override
@@ -80,12 +60,7 @@ class HomePage extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            _HomeHeader(
-              onMyPage: () => context.pushNamed(Routes.myPage),
-              onLogoLongPress: kDebugMode
-                  ? () => _toggleRecords(context, ref)
-                  : null,
-            ),
+            _HomeHeader(onMyPage: () => context.pushNamed(Routes.myPage)),
             Expanded(
               child: SingleChildScrollView(
                 padding: EdgeInsets.only(
@@ -108,6 +83,7 @@ class HomePage extends ConsumerWidget {
                         _LoadFailed(
                           onRetry: () => ref
                             ..invalidate(prescriptionsProvider)
+                            ..invalidate(medicationRecordsProvider)
                             ..invalidate(homeDataProvider),
                         ),
                       ],
@@ -124,7 +100,6 @@ class HomePage extends ConsumerWidget {
   }
 
   List<Widget> _sections(BuildContext context, HomeData data) {
-    void pending() => _pending(context);
     void addPrescription() => context.pushNamed(Routes.prescriptionAdd);
     final prescriptions = data.prescriptions;
     // 간편인증으로 불러온 처방이 하나도 없으면 「등록한 약」으로 부른다(1-c).
@@ -142,7 +117,13 @@ class HomePage extends ConsumerWidget {
           child: HomeCardRow(
             children: [
               for (final record in data.records)
-                HomeCheckRecordCard(record: record, onTap: pending),
+                HomeCheckRecordCard(
+                  record: record,
+                  onTap: () => context.pushNamed(
+                    Routes.recordDetail,
+                    pathParameters: {'id': record.id},
+                  ),
+                ),
             ],
           ),
         ),
@@ -191,10 +172,9 @@ class _Section extends StatelessWidget {
 
 /// 홈 상단 줄: 로고, 「알약렌즈」, 마이페이지 버튼.
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.onMyPage, this.onLogoLongPress});
+  const _HomeHeader({required this.onMyPage});
 
   final VoidCallback onMyPage;
-  final VoidCallback? onLogoLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -207,14 +187,11 @@ class _HomeHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          GestureDetector(
-            onLongPress: onLogoLongPress,
-            child: Image.asset(
-              'assets/images/app_logo.png',
-              width: 36,
-              height: 36,
-              excludeFromSemantics: true,
-            ),
+          Image.asset(
+            'assets/images/app_logo.png',
+            width: 36,
+            height: 36,
+            excludeFromSemantics: true,
           ),
           const SizedBox(width: 25),
           const Expanded(

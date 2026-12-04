@@ -11,9 +11,11 @@ import 'package:pilllens/features/home/presentation/home_page.dart';
 import 'package:pilllens/features/onboarding/presentation/start_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_import_choice_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
+import '../support/record_fakes.dart';
 import '../support/prescription_fakes.dart';
 
 const _password = 'test1234';
@@ -39,6 +41,9 @@ Future<FakeAuthRepository> _pumpApp(
         ),
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(repository),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           MemoryPrescriptionRepository(),
         ),
