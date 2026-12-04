@@ -190,3 +190,35 @@ class _CropPainter extends CustomPainter {
   bool shouldRepaint(_CropPainter old) =>
       old.image != image || old.source != source;
 }
+
+/// 카탈로그 약 사진. 없거나 못 읽으면 약 아이콘.
+class DrugThumb extends StatelessWidget {
+  const DrugThumb({super.key, required this.url, this.size = 48});
+
+  final String? url;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    const placeholder = Icon(
+      Icons.medication_outlined,
+      color: AppColors.iconMuted,
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: SizedBox.square(
+        dimension: size,
+        child: ColoredBox(
+          color: AppColors.bgPage,
+          child: url == null
+              ? placeholder
+              : Image.network(
+                  url!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stack) => placeholder,
+                ),
+        ),
+      ),
+    );
+  }
+}

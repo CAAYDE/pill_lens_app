@@ -1,0 +1,307 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pilllens/app/app.dart';
+import 'package:pilllens/app/providers.dart';
+import 'package:pilllens/app/router.dart';
+import 'package:pilllens/features/capture/presentation/capture_page.dart';
+import 'package:pilllens/features/catalog/domain/catalog_models.dart';
+import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
+import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
+import 'package:pilllens/features/home/presentation/home_page.dart';
+import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/domain/medication_record.dart';
+import 'package:pilllens/features/records/presentation/record_detail_page.dart';
+import 'package:pilllens/features/records/presentation/record_period.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/fakes.dart';
+import '../../support/prescription_fakes.dart';
+import '../../support/record_fakes.dart';
+
+class _Catalog implements CatalogRepository {
+  @override
+  Future<CatalogDrug> fetchDrug(String itemSeq) async =>
+      CatalogDrug(itemSeq: itemSeq, name: '약');
+
+  @override
+  Future<List<CatalogSearchItem>> search(String name, {int size = 20}) async =>
+      const [];
+}
+
+/// 이번 달, 지난달, 넉 달 전 기록 하나씩(기간 거르기는 오늘 기준이라 날짜도 오늘에서 만든다).
+List<MedicationRecord> _recordsAroundNow() {
+  final now = DateTime.now();
+  return [
+    MedicationRecord(
+      id: 'this',
+      takenAt: DateTime(now.year, now.month, 1, 10, 59),
+      drugs: SampleRecords.dec18.drugs,
+    ),
+    MedicationRecord(
+      id: 'last',
+      takenAt: DateTime(now.year, now.month - 1, 15, 8, 5),
+      drugs: SampleRecords.dec11.drugs,
+    ),
+    MedicationRecord(
+      id: 'old',
+      takenAt: DateTime(now.year, now.month - 4, 10, 21),
+      drugs: SampleRecords.nov20.drugs,
+    ),
+  ];
+}
+
+/// 로그인된 채로 확인 기록 탭(2)에서 시작한다.
+Future<ProviderContainer> _pumpRecords(
+  WidgetTester tester,
+  MemoryMedicationRecordRepository records,
+) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({'lastLoginMethod': 'email'});
+  final prefs = await SharedPreferences.getInstance();
+  final container = ProviderContainer(
+    overrides: [
+      splashMinDurationProvider.overrideWithValue(Duration.zero),
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      tokenStorageProvider.overrideWithValue(MemoryTokenStorage(refresh: 'r')),
+      socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
+      authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+      catalogRepositoryProvider.overrideWithValue(_Catalog()),
+      availableCamerasProvider.overrideWithValue(() async => []),
+      medicationRecordRepositoryProvider.overrideWithValue(records),
+      prescriptionRepositoryProvider.overrideWithValue(
+        MemoryPrescriptionRepository(),
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const PillLensApp()),
+  );
+  await tester.pump();
+  await tester.pumpAndSettle();
+  expect(find.byType(HomePage), findsOneWidget);
+  await _tap(tester, find.bySemanticsLabel('확인 기록'));
+  return container;
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+String _title(DateTime at) =>
+    '${at.year}년 ${at.month}월 ${at.day}일 ${at.hour}시 ${at.minute}분';
+
+void main() {
+  testWidgets('처음에는 이번 달 기록만 날짜별로 보이고 확인한 약 수만 쓴다 (2)', (tester) async {
+    final items = _recordsAroundNow();
+    await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
+    final now = DateTime.now();
+
+    expect(find.text('${now.month}월 전체'), findsOneWidget);
+    expect(find.text('${now.month}월 1일'), findsOneWidget);
+    expect(find.text('1건'), findsOneWidget);
+    expect(find.text(_title(items[0].takenAt)), findsOneWidget);
+    expect(find.text(_title(items[1].takenAt)), findsNothing);
+    expect(find.text('확인한 약 3개'), findsOneWidget);
+    expect(find.text('[제품명 A]'), findsOneWidget);
+    expect(find.text('각인 ABC'), findsOneWidget);
+    expect(find.text('찾았어요'), findsNWidgets(2));
+    expect(find.text('직접 고름'), findsOneWidget);
+    // 모르는 약은 서버에 없으므로 「N개 중 M개 식별」을 지어내지 않는다.
+    expect(find.textContaining('식별'), findsNothing);
+  });
+
+  testWidgets('기간 시트로 지난달과 전체 기간을 고른다 (2-2-f)', (tester) async {
+    final items = _recordsAroundNow();
+    await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
+    final now = DateTime.now();
+
+    await _tap(tester, find.text('${now.month}월 전체'));
+    expect(find.text('기간 선택'), findsOneWidget);
+    await _tap(tester, find.text('지난달'));
+    await _tap(tester, find.text('적용하기'));
+
+    final lastMonth = DateTime(now.year, now.month - 1).month;
+    expect(find.text('$lastMonth월 전체'), findsOneWidget);
+    expect(find.text(_title(items[1].takenAt)), findsOneWidget);
+    expect(find.text(_title(items[0].takenAt)), findsNothing);
+
+    await _tap(tester, find.text('$lastMonth월 전체'));
+    await _tap(tester, find.text('전체 기간'));
+    await _tap(tester, find.text('적용하기'));
+    for (final item in items) {
+      expect(find.text(_title(item.takenAt)), findsOneWidget);
+    }
+  });
+
+  test('기간은 날짜만 보고 끝 날짜를 포함한다', () {
+    final now = DateTime(2026, 12, 4, 15);
+    const thisMonth = RecordPeriod.thisMonth();
+    expect(thisMonth.contains(DateTime(2026, 12, 1), now), isTrue);
+    expect(thisMonth.contains(DateTime(2026, 11, 30, 23, 59), now), isFalse);
+
+    const last3 = RecordPeriod(RecordPeriodKind.last3Months);
+    expect(last3.contains(DateTime(2026, 10, 1), now), isTrue);
+    expect(last3.contains(DateTime(2026, 9, 30), now), isFalse);
+
+    final custom = RecordPeriod(
+      RecordPeriodKind.custom,
+      range: DateTimeRange(
+        start: DateTime(2026, 11, 3),
+        end: DateTime(2026, 11, 20),
+      ),
+    );
+    expect(custom.contains(DateTime(2026, 11, 20, 23, 30), now), isTrue);
+    expect(custom.contains(DateTime(2026, 11, 21), now), isFalse);
+    expect(custom.chipLabel(now), '11월 3일부터 11월 20일까지');
+    // 해가 바뀌어도 지난달을 맞게 센다.
+    const lastMonth = RecordPeriod(RecordPeriodKind.lastMonth);
+    expect(lastMonth.chipLabel(DateTime(2027, 1, 5)), '12월 전체');
+    expect(
+      lastMonth.contains(DateTime(2026, 12, 31), DateTime(2027, 1, 5)),
+      isTrue,
+    );
+  });
+
+  testWidgets('기록이 없으면 촬영 안내가 뜨고 1-1로 간다 (2-2-e1)', (tester) async {
+    final container = await _pumpRecords(
+      tester,
+      MemoryMedicationRecordRepository(),
+    );
+
+    expect(find.text('아직 촬영 기록이 없어요'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, '알약 촬영하기'));
+    expect(container.read(routerProvider).state.name, Routes.capture);
+  });
+
+  testWidgets('이번 달에 기록이 없으면 기간을 바꾸라고 알린다', (tester) async {
+    final old = _recordsAroundNow().sublist(1);
+    await _pumpRecords(tester, MemoryMedicationRecordRepository(old));
+
+    expect(find.text('이 기간에는 촬영 기록이 없어요'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '알약 촬영하기'), findsNothing);
+  });
+
+  group('제목 편집과 지우기 (2-2-a, 2-2-d)', () {
+    testWidgets('··· 를 누르면 제목을 바꿀 수 있다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow());
+      await _pumpRecords(tester, records);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await tester.enterText(find.byType(TextField), '  아침 약  ');
+      await _tap(tester, find.text('저장'));
+
+      expect(records.renamed, [('this', '아침 약')]);
+      expect(find.text('아침 약'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('지우기는 확인 뒤 목록에서 뺀다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow());
+      await _pumpRecords(tester, records);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await _tap(tester, find.byTooltip('기록 지우기'));
+      expect(find.text('이 기록을 지울까요?'), findsOneWidget);
+      // 모르는 약 사진은 저장하지 않으므로 그 말을 쓰지 않는다.
+      expect(find.textContaining('사진'), findsNothing);
+      await _tap(tester, find.text('지우기'));
+
+      expect(records.deleted, ['this']);
+      expect(find.text('이 기간에는 촬영 기록이 없어요'), findsOneWidget);
+    });
+
+    testWidgets('서버에 API가 없으면 준비 중이라고 알리고 바꾸지 않는다', (tester) async {
+      final records = MemoryMedicationRecordRepository(
+        _recordsAroundNow(),
+        false,
+      );
+      await _pumpRecords(tester, records);
+      final title = _title(records.items.first.takenAt);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await tester.enterText(find.byType(TextField), '아침 약');
+      await _tap(tester, find.text('저장'));
+      expect(find.text('제목 바꾸기는 아직 준비 중이에요'), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await _tap(tester, find.byTooltip('기록 지우기'));
+      await _tap(tester, find.text('지우기'));
+      expect(find.text('기록 지우기는 아직 준비 중이에요'), findsOneWidget);
+      expect(records.items, hasLength(3));
+    });
+  });
+
+  group('기록 상세 (2-2-c)', () {
+    testWidgets('자세히 보기로 들어가 약 카드를 누르면 약 정보로 간다', (tester) async {
+      final container = await _pumpRecords(
+        tester,
+        MemoryMedicationRecordRepository(_recordsAroundNow()),
+      );
+
+      await _tap(tester, find.text('자세히 보기'));
+      expect(find.byType(RecordDetailPage), findsOneWidget);
+      expect(find.text('촬영 기록 상세'), findsOneWidget);
+      expect(find.text('확인한 약 3개를 저장했어요.'), findsOneWidget);
+      // 안전 규칙 5: 기록에 없는 알약이 있을 수 있다는 것을 숨기지 않는다.
+      expect(find.text('모르는 약과 후보를 고르지 않은 약은 기록에 남지 않아요.'), findsOneWidget);
+      expect(find.text('찾았어요 2'), findsOneWidget);
+      expect(find.text('직접 고름 1'), findsOneWidget);
+
+      await _tap(tester, find.text('[제품명 B]'));
+      final router = container.read(routerProvider);
+      expect(router.state.name, Routes.drugInfo);
+      expect(router.state.pathParameters['itemSeq'], '200000002');
+    });
+
+    testWidgets('상세에서 지우면 목록으로 돌아간다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow());
+      final container = await _pumpRecords(tester, records);
+      await _tap(tester, find.text('자세히 보기'));
+
+      await _tap(tester, find.byTooltip('이름 바꾸기와 지우기'));
+      await _tap(tester, find.byTooltip('기록 지우기'));
+      await _tap(tester, find.text('지우기'));
+
+      expect(records.deleted, ['this']);
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        RoutePaths.records,
+      );
+    });
+
+    testWidgets('홈 최근 확인 기록 카드도 상세로 간다 (1-d)', (tester) async {
+      final container = await _pumpRecords(
+        tester,
+        MemoryMedicationRecordRepository(_recordsAroundNow()),
+      );
+      await _tap(tester, find.bySemanticsLabel('홈'));
+
+      await _tap(tester, find.text('확인한 약 1개').first);
+      final router = container.read(routerProvider);
+      expect(router.state.name, Routes.recordDetail);
+      expect(router.state.pathParameters['id'], 'last');
+    });
+
+    testWidgets('없는 기록이면 찾지 못했다고 한다', (tester) async {
+      final container = await _pumpRecords(
+        tester,
+        MemoryMedicationRecordRepository(_recordsAroundNow()),
+      );
+      container
+          .read(routerProvider)
+          .pushNamed(Routes.recordDetail, pathParameters: {'id': 'gone'});
+      await tester.pumpAndSettle();
+
+      expect(find.text('기록을 찾지 못했어요.'), findsOneWidget);
+    });
+  });
+}

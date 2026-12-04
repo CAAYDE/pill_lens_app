@@ -209,7 +209,7 @@ class _CandidateTile extends ConsumerWidget {
             child: Row(
               spacing: AppSpacing.s12,
               children: [
-                _DrugThumb(url: drug.imageUrl),
+                DrugThumb(url: drug.imageUrl),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,37 +244,6 @@ class _CandidateTile extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DrugThumb extends StatelessWidget {
-  const _DrugThumb({required this.url});
-
-  final String? url;
-
-  @override
-  Widget build(BuildContext context) {
-    const size = 48.0;
-    const placeholder = Icon(
-      Icons.medication_outlined,
-      color: AppColors.iconMuted,
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: SizedBox.square(
-        dimension: size,
-        child: ColoredBox(
-          color: AppColors.bgPage,
-          child: url == null
-              ? placeholder
-              : Image.network(
-                  url!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stack) => placeholder,
-                ),
         ),
       ),
     );

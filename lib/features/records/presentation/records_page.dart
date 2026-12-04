@@ -1,5 +1,5 @@
 // 화면 2 확인 기록 (시안 A: 위쪽에서 「촬영 기록 / 처방 내역」 전환)
-// 처방 내역 탭은 1-2 / 2-1. 촬영 기록 탭은 식별(AI)이 준비되기 전이라 자리만 둔다.
+// 처방 내역 탭은 1-2 / 2-1, 촬영 기록 탭은 photo_records_view.dart(복용 기록 API #103).
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +9,7 @@ import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../prescription/presentation/prescription_list_view.dart';
+import 'photo_records_view.dart';
 
 enum RecordsTab {
   photo('촬영 기록'),
@@ -79,7 +80,7 @@ class _RecordsPageState extends State<RecordsPage> {
                         onChanged: (tab) => setState(() => _tab = tab),
                       ),
                       switch (_tab) {
-                        RecordsTab.photo => const _PhotoRecordsPending(),
+                        RecordsTab.photo => const PhotoRecordsView(),
                         RecordsTab.prescription => const PrescriptionListView(),
                       },
                     ],
@@ -190,41 +191,6 @@ class _TabSwitch extends StatelessWidget {
                 ),
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 촬영 기록 탭 자리. 알약 식별(AI)이 준비되면 2-2 촬영 기록으로 바꾼다.
-class _PhotoRecordsPending extends StatelessWidget {
-  const _PhotoRecordsPending();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
-      decoration: BoxDecoration(
-        color: AppColors.bgSurface,
-        border: Border.all(color: AppColors.lineDefault),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      child: Column(
-        spacing: AppSpacing.s12,
-        children: [
-          Text(
-            '촬영 기록은 준비 중이에요',
-            textAlign: TextAlign.center,
-            style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          Text(
-            '알약을 찍어 확인하면 여기에 날짜별로 남아요.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
         ],
       ),
     );
