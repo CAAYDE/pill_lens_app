@@ -45,6 +45,17 @@ void main() {
     );
   });
 
+  test('로그인, 약관 동의 화면도 로그인 전용 화면에 들어 있다', () {
+    expect(
+      RoutePaths.guestOnly,
+      containsAll([
+        RoutePaths.login,
+        RoutePaths.emailTerms,
+        RoutePaths.socialTerms,
+      ]),
+    );
+  });
+
   test('방금 가입했으면 가입 화면에서 05 처방 내역 불러오기로 간다', () {
     for (final location in RoutePaths.guestOnly) {
       expect(

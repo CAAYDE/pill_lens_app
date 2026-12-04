@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/email/email_code_page.dart';
-import '../features/auth/presentation/email/email_login_page.dart';
+import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/email/email_name_page.dart';
 import '../features/auth/presentation/email/email_signup_page.dart';
 import '../features/auth/presentation/password/password_code_page.dart';
 import '../features/auth/presentation/password/password_email_page.dart';
 import '../features/auth/presentation/password/password_new_page.dart';
 import '../features/auth/presentation/session_controller.dart';
+import '../features/auth/presentation/signup_terms_page.dart';
 import '../features/auth/presentation/social_profile_page.dart';
 import '../features/auth/presentation/social_sign_in_service.dart';
 import '../features/capture/presentation/capture_page.dart';
@@ -46,11 +47,17 @@ abstract final class Routes {
   static const emailSignup = '02-D';
   static const emailCode = '03-D';
   static const emailName = '04-b';
-  static const emailLogin = '02-E';
+
+  /// 로그인 후보 2(11/24): 이메일 로그인과 간편 로그인을 한 화면에 둔다.
+  static const login = '02-E';
   static const passwordEmail = '02-F';
   static const passwordCode = '02-F-1';
   static const passwordNew = '02-F-2';
   static const socialProfile = '04';
+
+  /// 가입 마지막 단계 약관 동의. Figma에 번호가 없어 04, 04-b 뒤에 -T를 붙였다.
+  static const socialTerms = '04-T';
+  static const emailTerms = '04-b-T';
   static const prescriptionImport = '05';
   static const prescriptionAdd = '05-M';
   static const easyAuthConsent = '05-A';
@@ -86,11 +93,17 @@ abstract final class RoutePaths {
   static const emailSignup = '/signup/email';
   static const emailCode = '/signup/email/code';
   static const emailName = '/signup/email/name';
-  static const emailLogin = '/login/email';
+  static const login = '/login';
   static const passwordEmail = '/password';
   static const passwordCode = '/password/code';
   static const passwordNew = '/password/new';
   static const socialProfile = '/signup/social';
+
+  /// extra로 SocialSignupTermsArgs를 받는다.
+  static const socialTerms = '/signup/social/terms';
+
+  /// extra로 04-b에서 정한 이름(String)을 받는다.
+  static const emailTerms = '/signup/email/terms';
   static const prescriptionImport = '/prescriptions/import';
   static const prescriptionAdd = '/prescriptions/add';
   static const easyAuthConsent = '/prescriptions/easy-auth';
@@ -135,8 +148,10 @@ abstract final class RoutePaths {
     emailSignup,
     emailCode,
     emailName,
-    emailLogin,
+    emailTerms,
+    login,
     socialProfile,
+    socialTerms,
   };
 
   /// 비밀번호 찾기(02-F). 로그인 화면에서도, 로그인한 채로 3-1-1에서도 들어온다.
@@ -144,7 +159,7 @@ abstract final class RoutePaths {
 }
 
 /// 로그인이나 가입이 끝난 뒤 가는 곳.
-/// 프로필 설정(04, 04-b)에서 방금 가입했으면 05 처방 내역 불러오기로, 로그인이면 1 홈으로 보낸다.
+/// 약관 동의(04-T, 04-b-T)에서 방금 가입했으면 05 처방 내역 불러오기로, 로그인이면 1 홈으로 보낸다.
 String afterAuthLocation({required bool justSignedUp}) =>
     justSignedUp ? RoutePaths.prescriptionImport : RoutePaths.home;
 
@@ -226,10 +241,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const EmailNamePage(),
       ),
       GoRoute(
-        name: Routes.emailLogin,
-        path: RoutePaths.emailLogin,
+        name: Routes.emailTerms,
+        path: RoutePaths.emailTerms,
+        // 이름 없이 들어오면(앱을 다시 띄운 경우 등) 로그인부터 다시 한다.
+        redirect: (context, state) =>
+            state.extra is String ? null : RoutePaths.login,
         builder: (context, state) =>
-            EmailLoginPage(initialEmail: state.extra as String?),
+            EmailSignupTermsPage(name: state.extra! as String),
+      ),
+      GoRoute(
+        name: Routes.login,
+        path: RoutePaths.login,
+        builder: (context, state) => const LoginPage(),
       ),
       GoRoute(
         name: Routes.passwordEmail,
@@ -254,6 +277,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             state.extra is SocialSignupArgs ? null : RoutePaths.start,
         builder: (context, state) =>
             SocialProfilePage(args: state.extra! as SocialSignupArgs),
+      ),
+      GoRoute(
+        name: Routes.socialTerms,
+        path: RoutePaths.socialTerms,
+        redirect: (context, state) =>
+            state.extra is SocialSignupTermsArgs ? null : RoutePaths.start,
+        builder: (context, state) =>
+            SocialSignupTermsPage(args: state.extra! as SocialSignupTermsArgs),
       ),
       GoRoute(
         name: Routes.prescriptionImport,

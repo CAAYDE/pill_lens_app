@@ -45,7 +45,7 @@ class SessionController extends Notifier<SessionStatus> {
   bool _justSignedUp = false;
 
   /// 로그인이나 가입이 끝나 토큰을 받았을 때 부른다. 갈 곳은 라우터가 정한다.
-  /// 가입을 마친 화면(04, 04-b)은 [signedUp]을 true로 준다.
+  /// 가입을 마친 화면(04-T, 04-b-T 약관 동의)은 [signedUp]을 true로 준다.
   Future<void> establish(
     TokenPair tokens,
     LoginMethod method, {
