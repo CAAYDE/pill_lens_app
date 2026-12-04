@@ -12,6 +12,7 @@ import '../../../../app/router.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_confirm_dialog.dart';
 import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/step_bar.dart';
 import '../../../catalog/domain/catalog_models.dart';
@@ -93,8 +94,32 @@ class _DrugSearchPageState extends ConsumerState<DrugSearchPage> {
     context.pushNamed(Routes.importReview);
   }
 
+  /// 담은 약이 있을 때 뒤로 가기(헤더 ‹, 시스템 뒤로 가기)를 누르면 한 번 묻는다.
+  /// 그냥 나가면 담은 약이 말없이 사라져서(12/3 에뮬레이터 확인).
+  Future<void> _confirmLeave() async {
+    final leave = await showAppConfirmDialog(
+      context,
+      title: '추가한 약을 두고 나갈까요?',
+      message: '지금 나가면 추가한 약 ${_added.length}개가 사라져요.',
+      confirmLabel: '나가기',
+      destructive: true,
+    );
+    if (!leave || !mounted) return;
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _added.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: _scaffold(context),
+    );
+  }
+
+  Widget _scaffold(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
