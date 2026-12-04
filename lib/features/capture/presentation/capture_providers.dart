@@ -62,11 +62,13 @@ class CapturedPill {
   CandidateDrug? get shownDrug => pill.identifiedDrug ?? chosenDrug;
 }
 
-/// 촬영 한 번의 상태. 결과 화면을 떠나 홈으로 가면 지운다(저장 API 전이라 기기에도 남기지 않음).
+/// 촬영 한 번의 상태. 결과 화면을 떠나 홈으로 가면 지운다(사진은 기기에도 서버에도 남기지 않음).
+/// 「기록에 저장」은 확인한 약의 코드만 서버로 보낸다(#102).
 class CaptureSession {
   const CaptureSession({
     this.photo,
     this.result,
+    this.takenAt,
     this.retakes = const {},
     this.choices = const {},
   });
@@ -74,6 +76,10 @@ class CaptureSession {
   /// 처음 찍은 사진과 결과.
   final NormalizedPhoto? photo;
   final IdentifyResult? result;
+
+  /// 처음 식별 결과를 받은 시각. 복용 기록의 「확인한 시각」(takenAt)으로 보낸다.
+  /// 한 알만 다시 찍어도 바뀌지 않는다.
+  final DateTime? takenAt;
 
   /// 「이 알만 다시 찍기」로 바뀐 알약(처음 번호 → 새 사진과 결과).
   final Map<int, (NormalizedPhoto, DetectedPill)> retakes;
@@ -118,14 +124,23 @@ class CaptureSessionController extends Notifier<CaptureSession> {
   @override
   CaptureSession build() => const CaptureSession();
 
-  void start(NormalizedPhoto photo, IdentifyResult result) =>
-      state = CaptureSession(photo: photo, result: result);
+  /// [takenAt]은 테스트에서만 넣는다. 기본은 지금 시각.
+  void start(
+    NormalizedPhoto photo,
+    IdentifyResult result, {
+    DateTime? takenAt,
+  }) => state = CaptureSession(
+    photo: photo,
+    result: result,
+    takenAt: takenAt ?? DateTime.now(),
+  );
 
   /// 한 알만 다시 찍은 결과로 바꾼다. 고른 후보는 지운다.
   void replace(int number, NormalizedPhoto photo, DetectedPill pill) =>
       state = CaptureSession(
         photo: state.photo,
         result: state.result,
+        takenAt: state.takenAt,
         retakes: {...state.retakes, number: (photo, pill)},
         choices: {...state.choices}..remove(number),
       );
@@ -134,6 +149,7 @@ class CaptureSessionController extends Notifier<CaptureSession> {
   void choose(int number, String? itemSeq) => state = CaptureSession(
     photo: state.photo,
     result: state.result,
+    takenAt: state.takenAt,
     retakes: state.retakes,
     choices: itemSeq == null
         ? ({...state.choices}..remove(number))

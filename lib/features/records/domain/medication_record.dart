@@ -55,6 +55,7 @@ class MedicationRecord {
     required this.id,
     required this.takenAt,
     required this.drugs,
+    this.title,
   });
 
   final String id;
@@ -62,4 +63,15 @@ class MedicationRecord {
   /// 알약을 찍어 확인한 시각.
   final DateTime takenAt;
   final List<MedicationRecordDrug> drugs;
+
+  /// 사용자가 바꾼 제목(2-2-a). 없으면 화면이 확인 시각으로 이름을 붙인다.
+  /// 서버에 제목 필드가 아직 없어 지금은 늘 null이다.
+  final String? title;
+
+  MedicationRecord copyWith({String? title}) => MedicationRecord(
+    id: id,
+    takenAt: takenAt,
+    drugs: drugs,
+    title: title ?? this.title,
+  );
 }

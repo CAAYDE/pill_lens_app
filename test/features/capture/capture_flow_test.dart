@@ -19,9 +19,12 @@ import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/domain/medication_record.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 /// 1x1 PNG. 화면에 그리기만 하면 돼서 형식은 상관없다.
@@ -118,6 +121,7 @@ Future<ProviderContainer> _pumpApp(
   WidgetTester tester,
   _FakeIdentify identify, {
   MemoryPrescriptionRepository? prescriptions,
+  MemoryMedicationRecordRepository? records,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -135,6 +139,9 @@ Future<ProviderContainer> _pumpApp(
       photoNormalizerProvider.overrideWithValue(_FakeNormalizer()),
       identifyRepositoryProvider.overrideWithValue(identify),
       availableCamerasProvider.overrideWithValue(() async => []),
+      medicationRecordRepositoryProvider.overrideWithValue(
+        records ?? MemoryMedicationRecordRepository(),
+      ),
       prescriptionRepositoryProvider.overrideWithValue(
         prescriptions ?? MemoryPrescriptionRepository(),
       ),
@@ -329,5 +336,114 @@ void main() {
     expect(find.text('모르는 약은 없어요. 후보 확인 2개는 눌러서 후보를 보세요.'), findsOneWidget);
     expect(find.textContaining('모두 찾았어요'), findsNothing);
     expect(find.text('비슷한 약 2개'), findsNWidgets(2));
+  });
+
+  group('기록에 저장 (#102, 1-1-4)', () {
+    testWidgets('확인한 약만 저장하고, 저장하지 않은 알약 수를 시트에서 알린다', (tester) async {
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      final takenAt = container.read(captureSessionProvider).takenAt;
+      expect(takenAt, isNotNull);
+      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+
+      // 후보 하나를 고르면 「직접 고름」(SELECTED)으로 같이 저장된다.
+      await _tap(tester, find.text('비슷한 약 3개'));
+      await _tap(tester, find.text('약봉투 보고 고르기'));
+      await _tap(tester, find.text('후보약다정'));
+      await _tap(tester, find.widgetWithText(FilledButton, '이 약으로 정하기'));
+
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(records.saved, hasLength(1));
+      expect(records.saved.single.takenAt, takenAt);
+      expect(records.saved.single.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified),
+        (itemSeq: '23', method: ConfirmMethod.selected),
+      ]);
+      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+      expect(find.text('타이레놀정500밀리그람, 후보약다정'), findsOneWidget);
+      // 안전 규칙 5: 기록에 남지 않은 알약을 숨기지 않는다.
+      expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
+
+      // 바깥을 눌러도 닫히지 않는다(두 번 저장 막기).
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+
+      await _tap(tester, find.text('홈으로'));
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        RoutePaths.home,
+      );
+      expect(container.read(captureSessionProvider).result, isNull);
+      // 홈 최근 확인 기록이 새 목록을 읽는다.
+      expect(find.text('최근 확인 기록'), findsOneWidget);
+      expect(find.text('확인한 약 2개'), findsOneWidget);
+    });
+
+    testWidgets('후보를 고르지 않은 알약도 저장하지 않았다고 알린다', (tester) async {
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(records.saved.single.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified),
+      ]);
+      expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
+      expect(find.text('• 후보를 고르지 않은 약 1개는 저장하지 않았어요'), findsOneWidget);
+    });
+
+    testWidgets('저장할 약이 없으면 버튼을 끄고 이유를 보인다', (tester) async {
+      final unknownOnly = IdentifyResult(
+        imageWidth: 2000,
+        imageHeight: 1500,
+        pills: [_pill(0, IdentifyVerdict.retake)],
+      );
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([unknownOnly]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 1개 모두 식별하기'));
+
+      expect(find.text('모르는 약은 저장하지 않아서 저장할 약이 없어요.'), findsOneWidget);
+      final button = find.widgetWithText(FilledButton, '기록에 저장');
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(records.saved, isEmpty);
+    });
+
+    testWidgets('저장에 실패하면 결과 화면에 남아 서버 문구를 보인다', (tester) async {
+      final records = MemoryMedicationRecordRepository()
+        ..saveError = apiError(ApiErrorCode.network, '인터넷 연결을 확인해 주세요');
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(find.text('기록을 저장하지 못했어요.\n인터넷 연결을 확인해 주세요'), findsOneWidget);
+      expect(find.text('확인 기록에 저장했어요'), findsNothing);
+      expect(container.read(captureSessionProvider).result, isNotNull);
+
+      records.saveError = null;
+      await _tap(tester, find.text('기록에 저장'));
+      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+    });
   });
 }

@@ -1,0 +1,257 @@
+// 1-1-2 「기록에 저장」과 1-1-4 저장 완료 시트(복용 기록 저장 API, 백엔드 #102).
+// 확인한 약(찾았어요, 후보 중 고른 약)의 코드만 저장한다. 모르는 약, 고르지 않은 후보, 사진은 저장하지 않는다.
+// 안전 규칙 5: 저장되지 않은 알약이 있으면 시트에서 개수를 함께 알린다(12/4 지호, 문구는 임시).
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/router.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../core/network/api_error.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_error_text.dart';
+import '../../records/presentation/record_providers.dart';
+import '../domain/identify_models.dart';
+import 'capture_providers.dart';
+import 'widgets/capture_layout.dart';
+
+/// 결과 화면 아래 「기록에 저장」. 저장할 약이 없으면 버튼을 끄고 이유를 한 줄 보인다.
+class SaveRecordButton extends ConsumerStatefulWidget {
+  const SaveRecordButton({super.key});
+
+  @override
+  ConsumerState<SaveRecordButton> createState() => _SaveRecordButtonState();
+}
+
+class _SaveRecordButtonState extends ConsumerState<SaveRecordButton> {
+  bool _saving = false;
+
+  /// 저장 실패 안내. 서버 error.message를 그대로 붙인다.
+  String? _error;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final session = ref.read(captureSessionProvider);
+    final pills = session.pills;
+    final drugs = recordDrugsFrom(pills);
+    if (drugs.isEmpty) return;
+    final takenAt = session.takenAt ?? DateTime.now();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(medicationRecordRepositoryProvider)
+          .saveRecord(takenAt: takenAt, drugs: drugs);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '기록을 저장하지 못했어요.\n${error.message}';
+      });
+      return;
+    }
+    ref.invalidate(medicationRecordsProvider);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    await showSaveDoneSheet(
+      context,
+      SavedRecordSummary.from(pills, takenAt: takenAt),
+    );
+    if (!mounted) return;
+    ref.read(captureSessionProvider.notifier).clear();
+    context.goNamed(Routes.home);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pills = ref.watch(captureSessionProvider.select((s) => s.pills));
+    final empty = recordDrugsFrom(pills).isEmpty;
+    final error = _error;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.s8,
+      children: [
+        if (empty) CaptureNote(_emptyReason(pills)),
+        if (error != null) AppErrorText(error),
+        AppButton(
+          label: '기록에 저장',
+          loading: _saving,
+          onPressed: empty ? null : _save,
+        ),
+      ],
+    );
+  }
+
+  /// 저장할 약이 없는 이유. 후보를 고르면 저장할 수 있는지에 따라 다르게 말한다.
+  static String _emptyReason(List<CapturedPill> pills) =>
+      pills.any((pill) => pill.status == PillStatus.candidates)
+      ? '저장할 약이 없어요. 후보 확인 약에서 후보를 고르면 저장할 수 있어요.'
+      : '모르는 약은 저장하지 않아서 저장할 약이 없어요.';
+}
+
+/// 1-1-4 시트에 보일 내용. 저장한 약 이름과 저장하지 않은 알약 수.
+class SavedRecordSummary {
+  const SavedRecordSummary({
+    required this.takenAt,
+    required this.savedNames,
+    required this.unknownCount,
+    required this.unchosenCount,
+  });
+
+  factory SavedRecordSummary.from(
+    List<CapturedPill> pills, {
+    required DateTime takenAt,
+  }) => SavedRecordSummary(
+    takenAt: takenAt,
+    savedNames: [
+      for (final pill in pills)
+        if ((pill.pill.identifiedDrug ?? pill.chosenDrug) case final drug?)
+          drug.name,
+    ],
+    unknownCount: pills.where((p) => p.status == PillStatus.unknown).length,
+    unchosenCount: pills
+        .where((p) => p.status == PillStatus.candidates && p.chosenDrug == null)
+        .length,
+  );
+
+  final DateTime takenAt;
+
+  /// 저장한 약 이름, 결과 화면 순서.
+  final List<String> savedNames;
+
+  /// 저장하지 않은 모르는 약 수.
+  final int unknownCount;
+
+  /// 후보를 고르지 않아 저장하지 않은 알약 수.
+  final int unchosenCount;
+}
+
+/// 1-1-4 저장 완료 시트. 「홈으로」로만 닫힌다(밀어 닫기, 바깥 누르기, 뒤로 가기도 홈으로).
+/// 시트를 닫고 결과 화면으로 돌아가 한 번 더 저장하는 일을 막는다.
+Future<void> showSaveDoneSheet(
+  BuildContext context,
+  SavedRecordSummary summary,
+) => showModalBottomSheet<void>(
+  context: context,
+  isDismissible: false,
+  enableDrag: false,
+  isScrollControlled: true,
+  backgroundColor: AppColors.bgSurface,
+  barrierColor: AppColors.scrim,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+  ),
+  builder: (context) => SaveDoneSheet(summary: summary),
+);
+
+class SaveDoneSheet extends StatelessWidget {
+  const SaveDoneSheet({super.key, required this.summary});
+
+  final SavedRecordSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
+    final notSaved = [
+      if (summary.unknownCount > 0) '모르는 약 ${summary.unknownCount}개는 저장하지 않았어요',
+      if (summary.unchosenCount > 0)
+        '후보를 고르지 않은 약 ${summary.unchosenCount}개는 저장하지 않았어요',
+    ];
+    void close() => Navigator.of(context).pop();
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.s20,
+            AppSpacing.s12,
+            AppSpacing.s20,
+            AppSpacing.s16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.lineDefault,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s20),
+              Row(
+                spacing: AppSpacing.s12,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check,
+                      color: AppColors.onBrand,
+                      size: 24,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '확인 기록에 저장했어요',
+                            style: textTheme.titleMedium,
+                          ),
+                        ),
+                        Text(formatTakenAt(summary.takenAt), style: muted),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.s16),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.s16),
+                decoration: BoxDecoration(
+                  color: AppColors.brandSurface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.s8,
+                  children: [
+                    Text(
+                      summary.savedNames.join(', '),
+                      style: textTheme.labelMedium,
+                    ),
+                    for (final line in notSaved) Text('• $line', style: muted),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s12),
+              Text('확인한 약의 이름만 저장하고 사진은 저장하지 않아요.', style: muted),
+              const SizedBox(height: AppSpacing.s20),
+              AppButton(label: '홈으로', onPressed: close),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -35,6 +35,16 @@ class ApiMedicationRecordRepository implements MedicationRecordRepository {
     },
     decode: (data) => '${(data! as Map<String, dynamic>)['id']}',
   );
+
+  // TODO(api): 백엔드 미구현, 계약 확정 후 교체 (복용 기록 제목 필드와 수정 API, 백엔드에 요청 예정)
+  @override
+  Future<void> renameRecord(String id, String title) async =>
+      throw const RecordEditUnavailable();
+
+  // TODO(api): 백엔드 미구현, 계약 확정 후 교체 (#103 「나중에 할 것」의 복용 기록 삭제)
+  @override
+  Future<void> deleteRecord(String id) async =>
+      throw const RecordEditUnavailable();
 }
 
 /// 목록 응답의 기록 한 건.

@@ -1,6 +1,7 @@
 // 화면 1-1-2 식별 결과(1-1-2e 모두 모르는 약, 1-1-2f 모두 찾음, 1-1-2h 후보를 고른 뒤), 1-1-2g 끝내기 확인
 // 안전 규칙 5: 위쪽 요약에 「모르는 약 K개는 같이 찍힌 약 확인에서 빠졌어요」를 빼지 않는다.
 // 안전 규칙 2: 모르는 약이 있으면 「이상 없음」 같은 말을 쓰지 않는다. DUR은 약 상세(1-1-3)에서만.
+// 「기록에 저장」과 1-1-4 저장 완료 시트는 save_record.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,10 +11,10 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
-import '../../../core/widgets/app_toast.dart';
 import '../domain/identify_models.dart';
 import 'capture_providers.dart';
 import 'detection_page.dart';
+import 'save_record.dart';
 import 'widgets/capture_layout.dart';
 import 'widgets/dashed_border.dart';
 import 'widgets/pill_photo.dart';
@@ -25,7 +26,7 @@ class CaptureResultPage extends ConsumerWidget {
     final confirmed = await showAppConfirmDialog(
       context,
       title: '저장하지 않고 끝낼까요?',
-      message: '이번 결과는 기록에 남지 않아요.\n모르는 약 사진도 저장되지 않아요.',
+      message: '이번 결과는 기록에 남지 않아요.',
       confirmLabel: '끝내기',
       destructive: true,
     );
@@ -43,11 +44,7 @@ class CaptureResultPage extends ConsumerWidget {
       headerTitle: '식별 결과',
       bottom: [
         const CaptureNote('카드를 누르면 약 정보를 볼 수 있어요.'),
-        AppButton(
-          label: '기록에 저장',
-          // TODO(api): 촬영 기록 저장 API(#86) 확정 후 연결.
-          onPressed: () => showAppToast(context, '저장은 준비 중이에요'),
-        ),
+        const SaveRecordButton(),
         AppButton(
           label: '저장하지 않고 끝내기',
           kind: AppButtonKind.text,
