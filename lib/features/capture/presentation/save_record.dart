@@ -117,11 +117,12 @@ class SavedRecordSummary {
   }) => SavedRecordSummary(
     recordId: recordId,
     takenAt: takenAt,
-    savedNames: [
+    // 같은 약 여러 알은 기록에 한 번만 남으므로(#102) 이름도 한 번만.
+    savedNames: {
       for (final pill in pills)
         if ((pill.pill.identifiedDrug ?? pill.chosenDrug) case final drug?)
           drug.name,
-    ],
+    }.toList(),
     unknownCount: pills.where((p) => p.status == PillStatus.unknown).length,
     unchosenCount: pills
         .where((p) => p.status == PillStatus.candidates && p.chosenDrug == null)

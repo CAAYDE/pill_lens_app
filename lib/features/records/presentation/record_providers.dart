@@ -29,13 +29,35 @@ final medicationRecordsProvider = FutureProvider<List<MedicationRecord>>((
 /// 결과 화면 알약 중 저장할 약(#102).
 /// 「찾았어요」는 확정 약을 [ConfirmMethod.identified]로, 「후보 확인」은 사용자가 고른 약이 있을 때만
 /// [ConfirmMethod.selected]로 넣는다. 고르지 않은 후보와 모르는 약은 넣지 않는다(서버에 저장하지 않음).
-List<RecordDrugInput> recordDrugsFrom(List<CapturedPill> pills) => [
-  for (final pill in pills)
-    if (pill.pill.identifiedDrug case final drug?)
-      (itemSeq: drug.itemSeq, method: ConfirmMethod.identified)
-    else if (pill.chosenDrug case final drug?)
-      (itemSeq: drug.itemSeq, method: ConfirmMethod.selected),
-];
+///
+/// 기록은 알 수가 아니라 어떤 약을 확인했는지 남긴다(처방 없이도 식별 후보를 좁히는 데 씀, 12/5 지호).
+/// 같은 약이 여러 알이면 한 번만 넣고, 하나라도 직접 골랐으면 selected로 둔다(서버 #102 합치기와 같음).
+List<RecordDrugInput> recordDrugsFrom(List<CapturedPill> pills) {
+  final byItemSeq = <String, ConfirmMethod>{};
+  for (final pill in pills) {
+    final RecordDrugInput? input = switch (pill) {
+      _ when pill.pill.identifiedDrug != null => (
+        itemSeq: pill.pill.identifiedDrug!.itemSeq,
+        method: ConfirmMethod.identified,
+      ),
+      _ when pill.chosenDrug != null => (
+        itemSeq: pill.chosenDrug!.itemSeq,
+        method: ConfirmMethod.selected,
+      ),
+      _ => null,
+    };
+    if (input == null) continue;
+    byItemSeq.update(
+      input.itemSeq,
+      (method) => method == ConfirmMethod.selected ? method : input.method,
+      ifAbsent: () => input.method,
+    );
+  }
+  return [
+    for (final MapEntry(key: itemSeq, value: method) in byItemSeq.entries)
+      (itemSeq: itemSeq, method: method),
+  ];
+}
 
 /// 「2026년 12월 18일 10시 59분」. 제목을 바꾸지 않은 기록의 이름(Figma 기본값, 10/28 회의).
 String formatTakenAt(DateTime at) =>

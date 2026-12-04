@@ -15,6 +15,7 @@ import 'package:pilllens/features/capture/domain/identify_repository.dart';
 import 'package:pilllens/features/capture/presentation/capture_page.dart';
 import 'package:pilllens/features/capture/presentation/capture_providers.dart';
 import 'package:pilllens/features/capture/presentation/identifying_page.dart';
+import 'package:pilllens/features/capture/presentation/save_record.dart';
 import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
@@ -402,6 +403,38 @@ void main() {
       ]);
       expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
       expect(find.text('• 후보를 고르지 않은 약 1개는 저장하지 않았어요'), findsOneWidget);
+    });
+
+    testWidgets('같은 약 여러 알은 한 번만 저장하고 이름도 한 번만 보인다', (tester) async {
+      final sameTwice = IdentifyResult(
+        imageWidth: 2000,
+        imageHeight: 1500,
+        pills: [
+          for (final i in [0, 1])
+            _pill(i, IdentifyVerdict.identified, [_drug('1', '타이레놀정500밀리그람')]),
+        ],
+      );
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([sameTwice]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 2개 모두 식별하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      // 기록은 알 수가 아니라 어떤 약인지 남긴다(서버 #102도 합친다).
+      expect(records.saved.single.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified),
+      ]);
+      expect(
+        find.descendant(
+          of: find.byType(SaveDoneSheet),
+          matching: find.text('타이레놀정500밀리그람'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('저장할 약이 없으면 팝업으로 알리고, 돌아가기와 끝내기를 고른다', (tester) async {
