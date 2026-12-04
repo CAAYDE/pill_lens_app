@@ -404,7 +404,7 @@ void main() {
       expect(find.text('• 후보를 고르지 않은 약 1개는 저장하지 않았어요'), findsOneWidget);
     });
 
-    testWidgets('저장할 약이 없으면 버튼을 끄고 이유를 보인다', (tester) async {
+    testWidgets('저장할 약이 없으면 팝업으로 알리고, 돌아가기와 끝내기를 고른다', (tester) async {
       final unknownOnly = IdentifyResult(
         imageWidth: 2000,
         imageHeight: 1500,
@@ -419,10 +419,94 @@ void main() {
       await _afterShot(tester, container);
       await _tap(tester, find.text('맞아요, 1개 모두 식별하기'));
 
-      expect(find.text('모르는 약은 저장하지 않아서 저장할 약이 없어요.'), findsOneWidget);
-      final button = find.widgetWithText(FilledButton, '기록에 저장');
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      await _tap(tester, find.text('기록에 저장'));
+      expect(find.text('저장할 약이 없어요'), findsOneWidget);
+      expect(find.text('모르는 약은 저장하지 않아요. 이번 결과는 기록에 남지 않아요.'), findsOneWidget);
+
+      // 돌아가기는 결과 화면에 그대로 남는다.
+      await _tap(tester, find.text('돌아가기'));
+      expect(find.text('저장할 약이 없어요'), findsNothing);
+      expect(container.read(captureSessionProvider).result, isNotNull);
+
+      await _tap(tester, find.text('기록에 저장'));
+      await _tap(tester, find.text('끝내기'));
       expect(records.saved, isEmpty);
+      expect(container.read(captureSessionProvider).result, isNull);
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        RoutePaths.home,
+      );
+    });
+
+    testWidgets('후보만 남았으면 후보를 고르면 저장할 수 있다고 알린다', (tester) async {
+      final candidatesOnly = IdentifyResult(
+        imageWidth: 2000,
+        imageHeight: 1500,
+        pills: [
+          _pill(0, IdentifyVerdict.multiCandidate, [
+            _drug('01', '가약'),
+            _drug('02', '나약'),
+          ]),
+        ],
+      );
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([candidatesOnly]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 1개 모두 식별하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(
+        find.text('모르는 약은 저장하지 않아요. 후보 확인 약에서 후보를 고르면 그 약을 저장할 수 있어요.'),
+        findsOneWidget,
+      );
+      expect(records.saved, isEmpty);
+    });
+
+    testWidgets('기록에서 빼기는 삭제 API가 없어 시트 안에 준비 중이라고 보인다', (tester) async {
+      final records = MemoryMedicationRecordRepository(const [], false);
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      await _tap(tester, find.text('잘못 저장했어요, 기록에서 빼기'));
+      expect(find.text('이 기록을 지울까요?'), findsOneWidget);
+      await _tap(tester, find.text('지우기'));
+
+      expect(find.text('기록 지우기는 아직 준비 중이에요'), findsOneWidget);
+      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+      expect(records.items, hasLength(1));
+    });
+
+    testWidgets('삭제 API가 생기면 기록에서 빼고 홈으로 간다', (tester) async {
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      await _tap(tester, find.text('잘못 저장했어요, 기록에서 빼기'));
+      await _tap(tester, find.text('지우기'));
+
+      expect(records.deleted, ['100']);
+      expect(records.items, isEmpty);
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        RoutePaths.home,
+      );
+      expect(find.text('최근 확인 기록'), findsNothing);
     });
 
     testWidgets('저장에 실패하면 결과 화면에 남아 서버 문구를 보인다', (tester) async {

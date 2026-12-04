@@ -40,11 +40,19 @@ Future<bool> renameRecord(
 }
 
 /// 2-2-d 확인 뒤 기록을 지운다. 지웠으면 true.
+///
+/// 못 지운 이유는 [onFailed]로 알린다. 없으면 토스트. 시트 위처럼 토스트가 가려지는 곳에서 넘긴다.
 Future<bool> confirmDeleteRecord(
   BuildContext context,
   WidgetRef ref,
-  MedicationRecord record,
-) async {
+  String recordId, {
+  void Function(String message)? onFailed,
+}) async {
+  void fail(String message) {
+    if (!context.mounted) return;
+    onFailed != null ? onFailed(message) : showAppToast(context, message);
+  }
+
   final confirmed = await showAppConfirmDialog(
     context,
     title: '이 기록을 지울까요?',
@@ -55,12 +63,12 @@ Future<bool> confirmDeleteRecord(
   );
   if (!confirmed || !context.mounted) return false;
   try {
-    await ref.read(medicationRecordRepositoryProvider).deleteRecord(record.id);
+    await ref.read(medicationRecordRepositoryProvider).deleteRecord(recordId);
   } on RecordEditUnavailable {
-    if (context.mounted) showAppToast(context, '기록 지우기는 아직 준비 중이에요');
+    fail('기록 지우기는 아직 준비 중이에요');
     return false;
   } on ApiException catch (error) {
-    if (context.mounted) showAppToast(context, error.message);
+    fail(error.message);
     return false;
   }
   ref.invalidate(medicationRecordsProvider);
@@ -112,7 +120,7 @@ class _RecordTitleEditorState extends ConsumerState<RecordTitleEditor> {
   Future<void> _delete() async {
     if (_busy) return;
     setState(() => _busy = true);
-    final deleted = await confirmDeleteRecord(context, ref, widget.record);
+    final deleted = await confirmDeleteRecord(context, ref, widget.record.id);
     if (!mounted) return;
     setState(() => _busy = false);
     if (deleted) (widget.onDeleted ?? widget.onDone)();
