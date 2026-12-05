@@ -149,6 +149,15 @@ Future<void> _openDrug(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('처방 카드에는 「···」 메뉴가 없다', (tester) async {
+    await _pumpApp(tester);
+    await _tap(tester, find.bySemanticsLabel('확인 기록'));
+    await _tap(tester, find.text('처방 내역'));
+
+    expect(find.text('자세히 보기'), findsWidgets);
+    expect(find.bySemanticsLabel('더 보기'), findsNothing);
+  });
+
   testWidgets('처방 약 상세에 「약사에게 확인할 항목」과 DUR 종류가 보인다', (tester) async {
     await _pumpApp(tester);
     await _openDrug(tester, '[약 이름 C]');

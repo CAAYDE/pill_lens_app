@@ -78,7 +78,7 @@ class PrescriptionListView extends ConsumerWidget {
         );
       }
       widgets.add(
-        PrescriptionCard(prescription: item, onMore: () => _pending(context)),
+        PrescriptionCard(prescription: item),
       );
     }
     return widgets;
@@ -205,14 +205,9 @@ class PrescriptionSourceBadge extends StatelessWidget {
 
 /// 처방 카드 한 장(1-2). 약은 [_previewDrugCount]줄까지 보이고 「자세히 보기」로 1-2-C에 간다.
 class PrescriptionCard extends StatelessWidget {
-  const PrescriptionCard({
-    super.key,
-    required this.prescription,
-    required this.onMore,
-  });
+  const PrescriptionCard({super.key, required this.prescription});
 
   final Prescription prescription;
-  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -245,22 +240,9 @@ class PrescriptionCard extends StatelessWidget {
                   ),
                 ),
               ),
+              // 「···」 메뉴는 두지 않는다(12/5 지호). 처방 고치기, 지우기는 기획에 없고 Figma에도
+              // 이어지는 화면이 없다. 촬영 기록 카드와 모양을 맞추느라 그려졌던 것이라 같이 지웠다.
               PrescriptionSourceBadge(source: prescription.source),
-              // TODO(1-2): 처방 고치기, 지우기 메뉴는 API가 생기면 연결한다.
-              Semantics(
-                button: true,
-                label: '더 보기',
-                child: InkResponse(
-                  radius: 22,
-                  onTap: onMore,
-                  child: SvgPicture.asset(
-                    'assets/icons/more_32.svg',
-                    width: 32,
-                    height: 32,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-              ),
             ],
           ),
           if (place != null) ...[
