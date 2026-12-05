@@ -242,7 +242,7 @@ String? recordDrugSubtitle(MedicationRecordDrug item) {
   return drug.printLine ?? drug.formLabel;
 }
 
-/// 카드 안 약 한 줄. 누르면 약 상세(1-1-3).
+/// 카드 안 약 한 줄. 보여 주기만 하고 약 상세는 「상세보기」(2-2-c)를 거친다(12/5 지호).
 class RecordDrugLine extends StatelessWidget {
   const RecordDrugLine({super.key, required this.number, required this.drug});
 
@@ -253,7 +253,7 @@ class RecordDrugLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final subtitle = recordDrugSubtitle(drug);
-    final row = Padding(
+    return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         spacing: 10,
@@ -277,23 +277,8 @@ class RecordDrugLine extends StatelessWidget {
               ],
             ),
           ),
-          if (drug.drug != null)
-            SvgPicture.asset(
-              'assets/icons/chevron_right_18.svg',
-              width: 18,
-              height: 18,
-              excludeFromSemantics: true,
-            ),
         ],
       ),
-    );
-    if (drug.drug == null) return row;
-    return InkWell(
-      onTap: () => context.pushNamed(
-        Routes.drugInfo,
-        pathParameters: {'itemSeq': drug.itemSeq},
-      ),
-      child: row,
     );
   }
 }

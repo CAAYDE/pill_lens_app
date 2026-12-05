@@ -118,6 +118,16 @@ void main() {
     expect(find.textContaining('식별'), findsNothing);
   });
 
+  testWidgets('목록의 약 줄은 눌러도 약 상세로 가지 않는다', (tester) async {
+    final container = await _pumpRecords(
+      tester,
+      MemoryMedicationRecordRepository(_recordsAroundNow()),
+    );
+
+    await _tap(tester, find.text('[제품명 A]'));
+    expect(container.read(routerProvider).state.name, Routes.records);
+  });
+
   testWidgets('기간 시트로 지난달과 전체 기간을 고른다 (2-2-f)', (tester) async {
     final items = _recordsAroundNow();
     await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
