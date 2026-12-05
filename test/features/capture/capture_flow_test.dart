@@ -236,12 +236,19 @@ void main() {
     await _afterShot(tester, container);
 
     expect(find.textContaining('4개', findRichText: true), findsWidgets);
-    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('4개 확인하기'));
 
     // 안전 규칙 5: 위쪽 요약 두 줄.
-    expect(find.text('4개 중 2개를 식별했어요.'), findsOneWidget);
-    expect(find.text('모르는 약 2개는 같이 찍힌 약 확인에서 빠졌어요.'), findsOneWidget);
+    expect(find.text('전체 4개 중 2개 식별'), findsOneWidget);
+    expect(find.text('모르는 약 2개는 같이 찍힌 약 확인에서 빠졌어요'), findsOneWidget);
     expect(find.text('타이레놀정500밀리그람'), findsOneWidget);
+    // 「찾았어요」는 태그로 쓰지 않고, 모르는 약은 태그로 남긴다(색만으로 구분하지 않기).
+    expect(find.textContaining('찾았어요'), findsNothing);
+    expect(find.text('모르는 약 2'), findsOneWidget);
+    expect(
+      find.text('AI 식별은 틀릴 수 있어요. 약봉투나 약사에게 한 번 더 확인해 주세요.'),
+      findsOneWidget,
+    );
     // 안전 규칙 3: 다후보는 점수 높은 후보 이름을 제목에 올리지 않는다.
     expect(find.text('비슷한 약 3개'), findsOneWidget);
     expect(find.text('후보약가정'), findsNothing);
@@ -255,7 +262,7 @@ void main() {
   testWidgets('후보는 고르지 않아도 되고, 약봉투를 보고 고르면 「직접 고름」으로 보인다', (tester) async {
     final container = await _pumpApp(tester, _FakeIdentify([_fourPills]));
     await _afterShot(tester, container);
-    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('4개 확인하기'));
     await _tap(tester, find.text('비슷한 약 3개'));
 
     expect(find.text('비슷하게 생긴 후보 3개를 찾았어요'), findsOneWidget);
@@ -290,7 +297,7 @@ void main() {
     expect(find.text('잠시 후 다시 시도해 주세요'), findsOneWidget);
     await _tap(tester, find.text('다시 시도'));
 
-    expect(find.text('맞아요, 4개 모두 식별하기'), findsOneWidget);
+    expect(find.text('4개 확인하기'), findsOneWidget);
     expect(identify.sentCandidates, hasLength(2));
   });
 
@@ -305,7 +312,7 @@ void main() {
   testWidgets('저장하지 않고 끝내면 확인 뒤 홈으로 가고 결과를 지운다', (tester) async {
     final container = await _pumpApp(tester, _FakeIdentify([_fourPills]));
     await _afterShot(tester, container);
-    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('4개 확인하기'));
 
     await _tap(tester, find.text('저장하지 않고 끝내기'));
     expect(find.text('저장하지 않고 끝낼까요?'), findsOneWidget);
@@ -332,9 +339,9 @@ void main() {
     );
     final container = await _pumpApp(tester, _FakeIdentify([twoCandidates]));
     await _afterShot(tester, container);
-    await _tap(tester, find.text('맞아요, 2개 모두 식별하기'));
+    await _tap(tester, find.text('2개 확인하기'));
 
-    expect(find.text('모르는 약은 없어요. 후보 확인 2개는 눌러서 후보를 보세요.'), findsOneWidget);
+    expect(find.text('후보 확인 2개는 눌러서 후보를 볼 수 있어요'), findsOneWidget);
     expect(find.textContaining('모두 찾았어요'), findsNothing);
     expect(find.text('비슷한 약 2개'), findsNWidgets(2));
   });
@@ -350,7 +357,7 @@ void main() {
       await _afterShot(tester, container);
       final takenAt = container.read(captureSessionProvider).takenAt;
       expect(takenAt, isNotNull);
-      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('4개 확인하기'));
 
       // 후보 하나를 고르면 「직접 고름」(SELECTED)으로 같이 저장된다.
       await _tap(tester, find.text('비슷한 약 3개'));
@@ -395,7 +402,7 @@ void main() {
         records: records,
       );
       await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('4개 확인하기'));
       await _tap(tester, find.text('기록에 저장'));
 
       expect(records.saved.single.drugs, [
@@ -421,7 +428,7 @@ void main() {
         records: records,
       );
       await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 2개 모두 식별하기'));
+      await _tap(tester, find.text('2개 확인하기'));
       await _tap(tester, find.text('기록에 저장'));
 
       // 기록은 알 수가 아니라 어떤 약인지 남긴다(서버 #102도 합친다).
@@ -450,7 +457,7 @@ void main() {
         records: records,
       );
       await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 1개 모두 식별하기'));
+      await _tap(tester, find.text('1개 확인하기'));
 
       await _tap(tester, find.text('기록에 저장'));
       expect(find.text('저장할 약이 없어요'), findsOneWidget);
@@ -489,7 +496,7 @@ void main() {
         records: records,
       );
       await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 1개 모두 식별하기'));
+      await _tap(tester, find.text('1개 확인하기'));
       await _tap(tester, find.text('기록에 저장'));
 
       expect(
@@ -508,7 +515,7 @@ void main() {
         records: records,
       );
       await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+      await _tap(tester, find.text('4개 확인하기'));
       await _tap(tester, find.text('기록에 저장'));
 
       expect(find.text('기록을 저장하지 못했어요.\n인터넷 연결을 확인해 주세요'), findsOneWidget);

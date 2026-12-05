@@ -26,9 +26,7 @@ class CaptureResultPage extends ConsumerWidget {
     final confirmed = await showAppConfirmDialog(
       context,
       title: '저장하지 않고 끝낼까요?',
-      message: '이번 결과는 기록에 남지 않아요.',
       confirmLabel: '끝내기',
-      destructive: true,
     );
     if (!confirmed || !context.mounted) return;
     ref.read(captureSessionProvider.notifier).clear();
@@ -43,14 +41,14 @@ class CaptureResultPage extends ConsumerWidget {
     return CaptureLayout(
       headerTitle: '식별 결과',
       bottom: [
-        const CaptureNote('카드를 누르면 약 정보를 볼 수 있어요.'),
         const SaveRecordButton(),
         AppButton(
           label: '저장하지 않고 끝내기',
           kind: AppButtonKind.text,
           onPressed: () => _finishWithoutSaving(context, ref),
         ),
-        const CaptureNote('식별 결과는 참고용이에요. 궁금한 점은 약사에게 확인하세요.'),
+        // AI 식별은 틀릴 수 있다는 걸 결과마다 알린다(12/5 지호, 문구는 임시).
+        const CaptureNote('AI 식별은 틀릴 수 있어요. 약봉투나 약사에게 한 번 더 확인해 주세요.'),
       ],
       children: [
         ResultSummary(pills: pills),
@@ -66,7 +64,7 @@ class CaptureResultPage extends ConsumerWidget {
   }
 }
 
-/// 「4개 중 3개를 식별했어요. / 모르는 약 1개는 같이 찍힌 약 확인에서 빠졌어요.」
+/// 「전체 4개 중 3개 식별 / 모르는 약 1개는 같이 찍힌 약 확인에서 빠졌어요」(안전 규칙 5, 12/5 문구)
 class ResultSummary extends StatelessWidget {
   const ResultSummary({super.key, required this.pills});
 
@@ -81,15 +79,13 @@ class ResultSummary extends StatelessWidget {
     final candidates = pills
         .where((p) => p.status == PillStatus.candidates)
         .length;
-    final headline = identified == 0
-        ? '$total개 모두 무엇인지 모르겠어요.'
-        : '$total개 중 $identified개를 식별했어요.';
+    final headline = '전체 $total개 중 $identified개 식별';
     // 「찾았어요」는 확정만 뜻하므로 후보 확인이 남아 있으면 쓰지 않는다.
     final detail = unknown > 0
-        ? '모르는 약 $unknown개는 같이 찍힌 약 확인에서 빠졌어요.'
+        ? '모르는 약 $unknown개는 같이 찍힌 약 확인에서 빠졌어요'
         : candidates > 0
-        ? '모르는 약은 없어요. 후보 확인 $candidates개는 눌러서 후보를 보세요.'
-        : '모르는 약 없이 $total개 모두 찾았어요.';
+        ? '후보 확인 $candidates개는 눌러서 후보를 볼 수 있어요'
+        : '모르는 약 없이 모두 찾았어요';
     return Container(
       padding: const EdgeInsets.all(AppSpacing.s16),
       decoration: BoxDecoration(
@@ -125,10 +121,12 @@ class _StatusChips extends StatelessWidget {
       spacing: AppSpacing.s8,
       runSpacing: AppSpacing.s8,
       children: [
+        // 「찾았어요」는 태그 없이 둔다(12/5 지호). 후보 확인과 모르는 약만 태그로 구분.
         for (final status in PillStatus.values)
-          if (pills.where((p) => p.status == status).length case final n
-              when n > 0)
-            StatusTag(status: status, text: '${status.label} $n'),
+          if (status != PillStatus.found)
+            if (pills.where((p) => p.status == status).length case final n
+                when n > 0)
+              StatusTag(status: status, text: '${status.label} $n'),
       ],
     );
   }
@@ -254,8 +252,10 @@ class _PillCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              StatusTag(status: pill.status),
-              const SizedBox(height: AppSpacing.s4),
+              if (pill.status != PillStatus.found) ...[
+                StatusTag(status: pill.status),
+                const SizedBox(height: AppSpacing.s4),
+              ],
               const Icon(Icons.chevron_right, color: AppColors.iconMuted),
             ],
           ),

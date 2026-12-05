@@ -154,10 +154,14 @@ Future<void> showSaveDoneSheet(
 );
 
 /// 「잘못 저장했어요, 기록에서 빼기」는 12/5 지호 문구 수정으로 뺌. 지우기는 촬영 기록(2-2-d)에서만.
+/// 1-1-4. 화면 절반 높이, 「홈으로」는 맨 아래(12/5 지호). 체크 표시는 열릴 때 한 번 커지며 나타난다.
 class SaveDoneSheet extends StatelessWidget {
   const SaveDoneSheet({super.key, required this.summary});
 
   final SavedRecordSummary summary;
+
+  /// 화면 높이 중 시트가 차지하는 비율.
+  static const heightFactor = 0.5;
 
   @override
   Widget build(BuildContext context) {
@@ -174,85 +178,114 @@ class SaveDoneSheet extends StatelessWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) close();
       },
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s20,
-            AppSpacing.s12,
-            AppSpacing.s20,
-            AppSpacing.s16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.lineDefault,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * heightFactor,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              AppSpacing.s12,
+              AppSpacing.s20,
+              AppSpacing.s16,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.lineDefault,
+                      borderRadius: BorderRadius.circular(AppRadius.full),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.s20),
-              Row(
-                spacing: AppSpacing.s12,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: AppColors.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.check,
-                      color: AppColors.onBrand,
-                      size: 24,
-                    ),
-                  ),
-                  Expanded(
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(top: AppSpacing.s24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const Center(child: _SavedCheck()),
+                        const SizedBox(height: AppSpacing.s12),
                         Semantics(
                           header: true,
-                          child: Text('저장 완료', style: textTheme.titleMedium),
+                          child: Text(
+                            '저장 완료',
+                            textAlign: TextAlign.center,
+                            style: textTheme.titleLarge,
+                          ),
                         ),
-                        Text(formatTakenAt(summary.takenAt), style: muted),
+                        Text(
+                          formatTakenAt(summary.takenAt),
+                          textAlign: TextAlign.center,
+                          style: muted,
+                        ),
+                        const SizedBox(height: AppSpacing.s20),
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.s16),
+                          decoration: BoxDecoration(
+                            color: AppColors.brandSurface,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: AppSpacing.s8,
+                            children: [
+                              Text(
+                                summary.savedNames.join(', '),
+                                style: textTheme.labelMedium,
+                              ),
+                              for (final line in notSaved)
+                                Text('• $line', style: muted),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s16),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                decoration: BoxDecoration(
-                  color: AppColors.brandSurface,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpacing.s8,
-                  children: [
-                    Text(
-                      summary.savedNames.join(', '),
-                      style: textTheme.labelMedium,
-                    ),
-                    for (final line in notSaved) Text('• $line', style: muted),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s20),
-              AppButton(label: '홈으로', onPressed: close),
-            ],
+                const SizedBox(height: AppSpacing.s16),
+                AppButton(label: '홈으로', onPressed: close),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 인디고 원 안 체크. 0.6배에서 살짝 넘쳤다가 제자리로(350ms). 움직임 줄이기 설정이면 바로 보인다.
+class _SavedCheck extends StatelessWidget {
+  const _SavedCheck();
+
+  static const _size = 56.0;
+
+  @override
+  Widget build(BuildContext context) {
+    const check = DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        shape: BoxShape.circle,
+      ),
+      child: SizedBox.square(
+        dimension: _size,
+        child: Icon(Icons.check, color: AppColors.onBrand, size: 32),
+      ),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return check;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.6, end: 1),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) => Opacity(
+        opacity: ((scale - 0.6) / 0.4).clamp(0.0, 1.0),
+        child: Transform.scale(scale: scale, child: child),
+      ),
+      child: check,
     );
   }
 }

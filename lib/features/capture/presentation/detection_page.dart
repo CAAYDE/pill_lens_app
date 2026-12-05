@@ -29,14 +29,13 @@ class DetectionPage extends ConsumerWidget {
     return CaptureLayout(
       headerTitle: '검출 확인',
       title: CaptureLayout.highlightTitle(context, '알약 ', '$count개', '를 찾았어요'),
-      description: '사진의 번호와 실제 알약 개수가 맞는지 확인해 주세요.',
       bottom: [
         AppButton(
-          label: '맞아요, $count개 모두 식별하기',
+          label: '$count개 확인하기',
           onPressed: () => context.pushNamed(Routes.captureResult),
         ),
         AppButton(
-          label: '잘못 잡혔어요, 다시 촬영',
+          label: '다시 촬영하기',
           kind: AppButtonKind.secondary,
           onPressed: () => Navigator.maybePop(context),
         ),
@@ -45,7 +44,7 @@ class DetectionPage extends ConsumerWidget {
         PillPhotoView(photo: photo, pills: result.pills),
         const SizedBox(height: AppSpacing.s16),
         const CaptureNote(
-          '번호가 안 붙은 알약이 있거나, 알약이 아닌 게 잡혔다면 다시 찍어 주세요.',
+          '알약에 번호가 붙어있지 않거나 다른 물체가 식별된 경우 다시 찍어주세요',
           center: false,
         ),
       ],
