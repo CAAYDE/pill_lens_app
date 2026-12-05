@@ -125,6 +125,9 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
 
   /// 서버에 저장된 처방의 약 코드. 처방 목록을 못 읽으면 후보 없이 식별한다
   /// (처방이 없는 사람과 같고, 판정 기준은 AI 서버가 그대로 지킨다).
+  ///
+  /// 처방 목록이 실패했다고 식별까지 막지는 않는다. 후보는 범위를 좁히는 보조 정보일 뿐이다.
+  /// 후보가 없어도 확신이 낮으면 서버가 「모르는 약」으로 돌려주므로 안전 규칙 1은 깨지지 않는다.
   Future<List<String>> _candidates() async {
     // 앞서 목록 읽기가 실패해 있으면 이번 촬영에서 한 번 더 읽는다.
     if (ref.read(prescriptionsProvider).hasError) {
