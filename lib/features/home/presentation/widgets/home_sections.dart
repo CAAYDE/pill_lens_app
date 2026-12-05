@@ -546,12 +546,16 @@ class _CoverPhoto extends StatelessWidget {
     );
     final url = this.url;
     if (url == null) return placeholder;
-    return Image.network(
-      url,
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      errorBuilder: (context, error, stack) => placeholder,
+    // 낱알 사진은 앞뒷면이 나란한 가로 사진이라 잘라 내지 않고 칸 안에 다 보이게 둔다.
+    return ColoredBox(
+      color: AppColors.brandSurface,
+      child: Image.network(
+        url,
+        fit: BoxFit.contain,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (context, error, stack) => placeholder,
+      ),
     );
   }
 }
