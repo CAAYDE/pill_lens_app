@@ -36,6 +36,9 @@ class ApiMedicationRecordRepository implements MedicationRecordRepository {
     decode: (data) => '${(data! as Map<String, dynamic>)['id']}',
   );
 
+  // 제목 수정, 삭제는 API를 지어내서 부르지 않는다(CLAUDE.md 1-3). 화면(2-2-a, 2-2-d)은 Figma대로
+  // 만들어 두고 여기서 RecordEditUnavailable을 던져 「준비 중」으로 안내한다. API가 생기면 이 두
+  // 메서드만 바꾸면 된다.
   // TODO(api): 백엔드 미구현, 계약 확정 후 교체 (복용 기록 제목 필드와 수정 API, 백엔드에 요청 예정)
   @override
   Future<void> renameRecord(String id, String title) async =>

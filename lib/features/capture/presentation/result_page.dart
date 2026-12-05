@@ -23,6 +23,8 @@ class CaptureResultPage extends ConsumerWidget {
   const CaptureResultPage({super.key});
 
   Future<void> _finishWithoutSaving(BuildContext context, WidgetRef ref) async {
+    // 위험 표시(destructive)는 켜지 않는다. 끝내도 서버에서 지워지는 것이 없고(아직 저장 전),
+    // 경고 색을 쓰면 「약사에게 확인할 항목」의 주황, 되돌릴 수 없는 탈퇴 같은 진짜 경고가 묻힌다.
     final confirmed = await showAppConfirmDialog(
       context,
       title: '저장하지 않고 끝낼까요?',
@@ -81,6 +83,8 @@ class ResultSummary extends StatelessWidget {
         .length;
     final headline = '전체 $total개 중 $identified개 식별';
     // 「찾았어요」는 확정만 뜻하므로 후보 확인이 남아 있으면 쓰지 않는다.
+    // 모르는 약이 있으면 둘째 줄은 언제나 「빠졌어요」 문장이다. 문구를 줄여도 이 줄은 빼지 않는다
+    // (안전 규칙 5). 「모두 찾았어요」는 모르는 약과 후보 확인이 둘 다 0일 때만 쓴다(안전 규칙 2).
     final detail = unknown > 0
         ? '모르는 약 $unknown개는 같이 찍힌 약 확인에서 빠졌어요'
         : candidates > 0
@@ -122,6 +126,8 @@ class _StatusChips extends StatelessWidget {
       runSpacing: AppSpacing.s8,
       children: [
         // 「찾았어요」는 태그 없이 둔다(12/5 지호). 후보 확인과 모르는 약만 태그로 구분.
+        // 태그는 사용자가 한 번 더 봐야 하는 알약에만 단다. 모든 카드에 태그가 붙으면 정작 봐야 할
+        // 후보 확인, 모르는 약이 눈에 덜 띈다. 두 상태는 태그 글자로도 구분해 색만으로 나누지 않는다.
         for (final status in PillStatus.values)
           if (status != PillStatus.found)
             if (pills.where((p) => p.status == status).length case final n

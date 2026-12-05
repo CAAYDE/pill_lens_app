@@ -1,7 +1,10 @@
 // 1-1-2 「기록에 저장」과 1-1-4 저장 완료 시트(복용 기록 저장 API, 백엔드 #102).
 // 확인한 약(찾았어요, 후보 중 고른 약)의 코드만 저장한다. 모르는 약, 고르지 않은 후보, 사진은 저장하지 않는다.
+// 고르지 않은 후보를 점수 높은 약으로 채워 넣지 않는다. 사용자가 고르지 않은 약을 기록에 넣으면
+// 추측을 사실처럼 남기는 것이다(안전 규칙 1, 3).
 // 안전 규칙 5: 저장되지 않은 알약이 있으면 시트에서 개수를 함께 알린다(12/4 지호, 문구는 임시).
-// 저장할 약이 없으면 버튼을 누를 때 팝업으로 이유를 알린다(12/5 지호).
+// 저장할 약이 없으면 버튼을 누를 때 팝업으로 이유를 알린다(12/5 지호). 버튼을 미리 꺼 두지 않는다.
+// 꺼진 버튼은 왜 안 되는지 말해 주지 않아서, 사용자는 앱이 고장 난 줄 안다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -136,7 +139,8 @@ class SavedRecordSummary {
 }
 
 /// 1-1-4 저장 완료 시트. 「홈으로」로만 닫힌다(밀어 닫기, 바깥 누르기, 뒤로 가기도 홈으로).
-/// 시트를 닫고 결과 화면으로 돌아가 한 번 더 저장하는 일을 막는다.
+/// 시트를 닫고 결과 화면으로 돌아가 한 번 더 저장하는 일을 막는다. 서버는 같은 결과가 또 오면
+/// 기록을 하나 더 만든다. 그래서 저장이 끝난 결과 화면으로는 어떤 길로도 돌아가지 못하게 한다.
 Future<void> showSaveDoneSheet(
   BuildContext context,
   SavedRecordSummary summary,
@@ -154,6 +158,7 @@ Future<void> showSaveDoneSheet(
 );
 
 /// 「잘못 저장했어요, 기록에서 빼기」는 12/5 지호 문구 수정으로 뺌. 지우기는 촬영 기록(2-2-d)에서만.
+/// 삭제 API가 없어서 눌러도 「준비 중」만 뜨는 버튼이었다. 방금 저장한 화면에 그런 버튼은 두지 않는다.
 /// 1-1-4. 화면 절반 높이, 「홈으로」는 맨 아래(12/5 지호). 체크 표시는 열릴 때 한 번 커지며 나타난다.
 class SaveDoneSheet extends StatelessWidget {
   const SaveDoneSheet({super.key, required this.summary});

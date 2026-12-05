@@ -482,6 +482,8 @@ class HomeCheckRecordCard extends StatelessWidget {
 
 /// 기록 표지. 1개면 한 장 가득, 2개면 좌우 반씩, 3개 이상이면 2x2.
 /// 5개 이상이면 넷째 칸에 「+N」(사진 3장 뒤 남은 수).
+/// 넷째 칸을 사진으로 채우고 「+N」을 덮지 않는다. 사진 위에 글자를 얹으면 사진도 숫자도 둘 다
+/// 안 보이고, 그 칸의 약이 저장된 약 중 하나인지 남은 수인지 헷갈린다.
 class RecordPhotoCover extends StatelessWidget {
   const RecordPhotoCover({super.key, required this.imageUrls});
 
@@ -547,6 +549,7 @@ class _CoverPhoto extends StatelessWidget {
     final url = this.url;
     if (url == null) return placeholder;
     // 낱알 사진은 앞뒷면이 나란한 가로 사진이라 잘라 내지 않고 칸 안에 다 보이게 둔다.
+    // 칸에 꽉 차게(cover) 자르면 한쪽 면만 남는다. 각인이 있는 면이 잘려 나가면 무슨 약인지 못 알아본다.
     return ColoredBox(
       color: AppColors.brandSurface,
       child: Image.network(

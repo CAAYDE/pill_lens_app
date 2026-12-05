@@ -1,5 +1,7 @@
 // 화면 2-2-c 촬영 기록 상세(1건)
 // 상세 API가 없어 목록(#103)에서 찾는다. 확인한 약만 있고 모르는 약 카드는 없다(서버에 저장하지 않음).
+// 카드에 찾았어요, 직접 고름 태그를 달지 않는다(12/5 지호). 그 구분은 결과 화면에서 고를 때 필요한
+// 정보이고, 저장된 뒤에는 둘 다 「내가 확인한 약」이다. 확인 방법은 서버(method)에 남아 있다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';

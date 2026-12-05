@@ -237,6 +237,8 @@ String? recordDrugSubtitle(MedicationRecordDrug item) {
 }
 
 /// 카드 안 약 한 줄. 보여 주기만 하고 약 상세는 「상세보기」(2-2-c)를 거친다(12/5 지호).
+/// 한 카드 안에서 「상세보기」를 누르면 기록 상세로, 약 줄을 누르면 약 상세로 가면 누를 때마다
+/// 어디로 갈지 짐작해야 한다. 카드에서 갈 수 있는 곳은 기록 상세 하나로 둔다.
 class RecordDrugLine extends StatelessWidget {
   const RecordDrugLine({super.key, required this.number, required this.drug});
 
