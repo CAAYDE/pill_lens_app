@@ -20,6 +20,7 @@ final photoNormalizerProvider = Provider<PhotoNormalizer>(
 
 /// 식별 요청에 같이 보낼 내 처방 약 코드(#89 「candidates는 꼭 보내 주세요」).
 /// 서버에 저장된 처방 목록의 itemSeq에서 나온다(#99). 카탈로그에 연결 안 된 약은 코드가 없어 빠진다.
+/// 앱이 약품명으로 코드를 추측해 채우지 않는다. 틀린 코드를 후보로 보내면 판정이 엉뚱한 약 쪽으로 기운다.
 /// 중복은 식별 저장소가 거른다.
 final prescriptionCandidatesProvider = FutureProvider<List<String>>(
   (ref) async {

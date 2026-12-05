@@ -119,6 +119,11 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
 
   /// 09-B 「빼기」. 약이 하나도 안 남은 처방은 목록에서도 뺀다.
   /// 저장할 때 보내는 원본 값은 약마다 붙어 있어 함께 빠진다(#99).
+  ///
+  /// 빼기는 「이번 저장에 안 넣기」다(12/5 지호). 서버에 이미 있는 처방을 지우는 버튼이 아니다.
+  /// 촬영, 직접 입력 처방은 서버가 추가만 하니 이 뜻 그대로 동작한다.
+  /// 간편인증은 서버가 최근 1년치를 통째로 바꾸므로, 일부만 빼고 저장하면 뺀 처방은 서버에서도
+  /// 없어진다. 이 차이는 아직 남아 있다(devlog 2026-12-02 「열린 질문」).
   void removeDrug(String prescriptionId, int index) {
     state = state.copyWith(
       results: [
@@ -132,6 +137,7 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
   }
 
   /// 09 저장에 성공했다. 불러온 값(원본 포함)은 버리고 10에 보일 건수만 남긴다.
+  /// 저장이 끝난 처방 원본은 서버에 있다. 10은 건수만 쓰니 앱이 원본을 더 들고 있을 이유가 없다.
   void saved(List<Prescription> saved) => state = PrescriptionImportDraft(
     fromOnboarding: state.fromOnboarding,
     saved: (

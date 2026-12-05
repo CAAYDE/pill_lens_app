@@ -74,6 +74,8 @@ class EasyAuthFailedPage extends ConsumerWidget {
 /// 09. 불러오거나 직접 입력한 처방을 확인하고 「확인하고 다음으로」에서 서버에 저장한다(백엔드 #99).
 ///
 /// 저장에 성공한 뒤에만 다음 화면으로 간다. 실패하면 이 화면에 그대로 두어 확인한 내용을 잃지 않는다.
+/// 먼저 넘기고 뒤에서 저장하는 방식은 쓰지 않는다. 그렇게 하면 실패했을 때 사용자는 이미 다른 화면에
+/// 있고, 저장 안 된 처방을 저장된 줄 알고 그대로 쓰게 된다.
 /// 저장하는 동안 버튼, 빼기, 뒤로 가기를 막는다(직접 입력은 두 번 보내면 두 번 저장됨, #55).
 /// 05-C 직접 입력에서 왔으면 서버 목록에 이미 있는 약을 건너뛰고 09-D 처방 등록 완료로 간다.
 class ImportReviewPage extends ConsumerStatefulWidget {
@@ -123,6 +125,8 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
     final results = draft.results;
     var saved = const <Prescription>[];
     // 불러온 처방이 없거나 모두 뺐으면 보낼 것이 없다(서버는 빈 요청을 받지 않음).
+    // 이때는 저장을 부르지 않으니 서버의 옛 간편인증 처방이 그대로 남는다. 일부만 빼고 저장하면
+    // 통째로 바뀌어 뺀 처방이 사라지는 것과 결과가 다르다(devlog 2026-12-02 「열린 질문」).
     if (results.isNotEmpty) {
       saved = await ref
           .read(prescriptionRepositoryProvider)
@@ -149,6 +153,9 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
   /// 서버는 중복을 확인하지 않아 앱이 저장 직전에 목록을 새로 읽어 비교한다(#55, #99).
   Future<void> _saveManual(PrescriptionImportDraft draft) async {
     final repository = ref.read(prescriptionRepositoryProvider);
+    // prescriptionsProvider에 들고 있는 목록은 쓰지 않고 서버에서 새로 읽는다. 들고 있는 목록은
+    // 언제 읽었는지 알 수 없어서, 그사이 다른 기기에서 저장했거나 방금 저장한 처방이 빠져 있으면
+    // 같은 약이 두 번 들어간다. 서버가 막아 주지 않으니 여기서 막아야 한다.
     final registered = await repository.fetchPrescriptions();
     final result = registerSkippingDuplicates(
       draft.results,
