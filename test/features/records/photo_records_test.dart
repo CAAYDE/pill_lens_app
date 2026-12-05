@@ -262,6 +262,9 @@ void main() {
       expect(find.text('촬영 기록 상세'), findsOneWidget);
       expect(find.text('확인한 약 3개를 저장했어요.'), findsOneWidget);
       expect(find.text('찾았어요 2'), findsNothing);
+      // 확인 방법(찾았어요, 직접 고름) 태그는 상세에도 붙이지 않는다(12/5 지호).
+      expect(find.text('찾았어요'), findsNothing);
+      expect(find.text('직접 고름'), findsNothing);
 
       await _tap(tester, find.text('[제품명 B]'));
       final router = container.read(routerProvider);

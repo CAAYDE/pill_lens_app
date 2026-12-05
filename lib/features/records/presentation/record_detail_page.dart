@@ -10,8 +10,6 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/app_header.dart';
-import '../../capture/domain/identify_models.dart';
-import '../../capture/presentation/result_page.dart';
 import '../../capture/presentation/widgets/pill_photo.dart';
 import '../domain/medication_record.dart';
 import 'photo_records_view.dart';
@@ -183,26 +181,13 @@ class _DrugCard extends StatelessWidget {
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              StatusTag(
-                status: item.method == ConfirmMethod.identified
-                    ? PillStatus.found
-                    : PillStatus.candidates,
-                text: confirmMethodLabel(item.method),
-              ),
-              if (drug != null) ...[
-                const SizedBox(height: AppSpacing.s4),
-                const Icon(Icons.chevron_right, color: AppColors.iconMuted),
-              ],
-            ],
-          ),
+          if (drug != null)
+            const Icon(Icons.chevron_right, color: AppColors.iconMuted),
         ],
       ),
     );
     return Semantics(
-      label: '$number번 약, ${confirmMethodLabel(item.method)}',
+      label: '$number번 약',
       child: Material(
         color: AppColors.bgSurface,
         shape: RoundedRectangleBorder(

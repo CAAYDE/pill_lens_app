@@ -229,12 +229,6 @@ class RecordCard extends StatelessWidget {
   }
 }
 
-/// 「찾았어요」 또는 「직접 고름」. 결과 화면(1-1-2, 1-1-2h)과 같은 말.
-String confirmMethodLabel(ConfirmMethod method) => switch (method) {
-  ConfirmMethod.identified => '찾았어요',
-  ConfirmMethod.selected => '직접 고름',
-};
-
 /// 약 이름 아래 한 줄(각인, 없으면 제형).
 String? recordDrugSubtitle(MedicationRecordDrug item) {
   final drug = item.drug;
