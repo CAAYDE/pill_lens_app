@@ -160,8 +160,9 @@ class SaveDoneSheet extends StatelessWidget {
 
   final SavedRecordSummary summary;
 
-  /// 화면 높이 중 시트가 차지하는 비율.
-  static const heightFactor = 0.5;
+  /// 시트 높이: 화면의 절반에서 시작해 약이 많으면 이만큼까지 커지고, 그 뒤에 스크롤한다.
+  static const minHeightFactor = 0.5;
+  static const maxHeightFactor = 0.9;
 
   @override
   Widget build(BuildContext context) {
@@ -178,8 +179,11 @@ class SaveDoneSheet extends StatelessWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) close();
       },
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * heightFactor,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MediaQuery.sizeOf(context).height * minHeightFactor,
+          maxHeight: MediaQuery.sizeOf(context).height * maxHeightFactor,
+        ),
         child: SafeArea(
           top: false,
           child: Padding(
@@ -189,66 +193,81 @@ class SaveDoneSheet extends StatelessWidget {
               AppSpacing.s20,
               AppSpacing.s16,
             ),
+            // 내용이 짧으면 「홈으로」가 맨 아래로 가고, 길면 시트가 커진다.
             child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.lineDefault,
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(top: AppSpacing.s24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Center(child: _SavedCheck()),
-                        const SizedBox(height: AppSpacing.s12),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            '저장 완료',
-                            textAlign: TextAlign.center,
-                            style: textTheme.titleLarge,
-                          ),
-                        ),
-                        Text(
-                          formatTakenAt(summary.takenAt),
-                          textAlign: TextAlign.center,
-                          style: muted,
-                        ),
-                        const SizedBox(height: AppSpacing.s20),
-                        Container(
-                          padding: const EdgeInsets.all(AppSpacing.s16),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
                           decoration: BoxDecoration(
-                            color: AppColors.brandSurface,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            color: AppColors.lineDefault,
+                            borderRadius: BorderRadius.circular(AppRadius.full),
                           ),
+                        ),
+                      ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.only(top: AppSpacing.s24),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: AppSpacing.s8,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                summary.savedNames.join(', '),
-                                style: textTheme.labelMedium,
+                              const Center(child: _SavedCheck()),
+                              const SizedBox(height: AppSpacing.s12),
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  '저장 완료',
+                                  textAlign: TextAlign.center,
+                                  style: textTheme.titleLarge,
+                                ),
                               ),
-                              for (final line in notSaved)
-                                Text('• $line', style: muted),
+                              Text(
+                                formatTakenAt(summary.takenAt),
+                                textAlign: TextAlign.center,
+                                style: muted,
+                              ),
+                              const SizedBox(height: AppSpacing.s20),
+                              Container(
+                                padding: const EdgeInsets.all(AppSpacing.s16),
+                                decoration: BoxDecoration(
+                                  color: AppColors.brandSurface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  spacing: AppSpacing.s8,
+                                  children: [
+                                    Text(
+                                      summary.savedNames.join(', '),
+                                      style: textTheme.labelMedium,
+                                    ),
+                                    for (final line in notSaved)
+                                      Text('• $line', style: muted),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.s16),
-                AppButton(label: '홈으로', onPressed: close),
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.s16),
+                  child: AppButton(label: '홈으로', onPressed: close),
+                ),
               ],
             ),
           ),

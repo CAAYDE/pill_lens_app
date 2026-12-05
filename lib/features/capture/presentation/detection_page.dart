@@ -44,7 +44,7 @@ class DetectionPage extends ConsumerWidget {
         PillPhotoView(photo: photo, pills: result.pills),
         const SizedBox(height: AppSpacing.s16),
         const CaptureNote(
-          '알약에 번호가 붙어있지 않거나 다른 물체가 식별된 경우 다시 찍어주세요',
+          '알약에 번호가 붙어있지 않거나\n다른 물체가 식별된 경우 다시 찍어주세요',
           center: false,
         ),
       ],
