@@ -125,9 +125,7 @@ class _StatusChips extends StatelessWidget {
       spacing: AppSpacing.s8,
       runSpacing: AppSpacing.s8,
       children: [
-        // 「찾았어요」는 태그 없이 둔다(12/5 지호). 후보 확인과 모르는 약만 태그로 구분.
-        // 태그는 사용자가 한 번 더 봐야 하는 알약에만 단다. 모든 카드에 태그가 붙으면 정작 봐야 할
-        // 후보 확인, 모르는 약이 눈에 덜 띈다. 두 상태는 태그 글자로도 구분해 색만으로 나누지 않는다.
+        // 「찾았어요」 태그는 화면이 지저분해서 뺐다(12/5 지호). 후보 확인, 모르는 약 태그는 남긴다.
         for (final status in PillStatus.values)
           if (status != PillStatus.found)
             if (pills.where((p) => p.status == status).length case final n
