@@ -2,7 +2,6 @@
 // 확인한 약(찾았어요, 후보 중 고른 약)의 코드만 저장한다. 모르는 약, 고르지 않은 후보, 사진은 저장하지 않는다.
 // 안전 규칙 5: 저장되지 않은 알약이 있으면 시트에서 개수를 함께 알린다(12/4 지호, 문구는 임시).
 // 저장할 약이 없으면 버튼을 누를 때 팝업으로 이유를 알린다(12/5 지호).
-// 시트의 「기록에서 빼기」는 삭제 API가 없어 지금은 준비 중으로 안내한다(12/5 지호).
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +12,6 @@ import '../../../core/network/api_error.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_error_text.dart';
-import '../../records/presentation/record_actions.dart';
 import '../../records/presentation/record_providers.dart';
 import '../domain/identify_models.dart';
 import 'capture_providers.dart';
@@ -43,9 +41,8 @@ class _SaveRecordButtonState extends ConsumerState<SaveRecordButton> {
       _saving = true;
       _error = null;
     });
-    final String recordId;
     try {
-      recordId = await ref
+      await ref
           .read(medicationRecordRepositoryProvider)
           .saveRecord(takenAt: takenAt, drugs: drugs);
     } on ApiException catch (error) {
@@ -61,7 +58,7 @@ class _SaveRecordButtonState extends ConsumerState<SaveRecordButton> {
     setState(() => _saving = false);
     await showSaveDoneSheet(
       context,
-      SavedRecordSummary.from(pills, recordId: recordId, takenAt: takenAt),
+      SavedRecordSummary.from(pills, takenAt: takenAt),
     );
     if (!mounted) return;
     ref.read(captureSessionProvider.notifier).clear();
@@ -103,7 +100,6 @@ class _SaveRecordButtonState extends ConsumerState<SaveRecordButton> {
 /// 1-1-4 시트에 보일 내용. 저장한 약 이름과 저장하지 않은 알약 수.
 class SavedRecordSummary {
   const SavedRecordSummary({
-    required this.recordId,
     required this.takenAt,
     required this.savedNames,
     required this.unknownCount,
@@ -112,10 +108,8 @@ class SavedRecordSummary {
 
   factory SavedRecordSummary.from(
     List<CapturedPill> pills, {
-    required String recordId,
     required DateTime takenAt,
   }) => SavedRecordSummary(
-    recordId: recordId,
     takenAt: takenAt,
     // 같은 약 여러 알은 기록에 한 번만 남으므로(#102) 이름도 한 번만.
     savedNames: {
@@ -128,9 +122,6 @@ class SavedRecordSummary {
         .where((p) => p.status == PillStatus.candidates && p.chosenDrug == null)
         .length,
   );
-
-  /// 서버가 준 기록 id(#102 응답). 「기록에서 빼기」에 쓴다.
-  final String recordId;
 
   final DateTime takenAt;
 
@@ -162,44 +153,15 @@ Future<void> showSaveDoneSheet(
   builder: (context) => SaveDoneSheet(summary: summary),
 );
 
-class SaveDoneSheet extends ConsumerStatefulWidget {
+/// 「잘못 저장했어요, 기록에서 빼기」는 12/5 지호 문구 수정으로 뺌. 지우기는 촬영 기록(2-2-d)에서만.
+class SaveDoneSheet extends StatelessWidget {
   const SaveDoneSheet({super.key, required this.summary});
 
   final SavedRecordSummary summary;
 
   @override
-  ConsumerState<SaveDoneSheet> createState() => _SaveDoneSheetState();
-}
-
-class _SaveDoneSheetState extends ConsumerState<SaveDoneSheet> {
-  bool _removing = false;
-
-  /// 못 뺀 이유. 시트가 토스트를 가려서 시트 안에 보인다.
-  String? _removeError;
-
-  void _close() => Navigator.of(context).pop();
-
-  Future<void> _remove() async {
-    if (_removing) return;
-    setState(() {
-      _removing = true;
-      _removeError = null;
-    });
-    final removed = await confirmDeleteRecord(
-      context,
-      ref,
-      widget.summary.recordId,
-      onFailed: (message) => setState(() => _removeError = message),
-    );
-    if (!mounted) return;
-    setState(() => _removing = false);
-    if (removed) _close();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final summary = widget.summary;
-    final removeError = _removeError;
+    void close() => Navigator.of(context).pop();
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final notSaved = [
@@ -210,7 +172,7 @@ class _SaveDoneSheetState extends ConsumerState<SaveDoneSheet> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
+        if (!didPop) close();
       },
       child: SafeArea(
         top: false,
@@ -258,10 +220,7 @@ class _SaveDoneSheetState extends ConsumerState<SaveDoneSheet> {
                       children: [
                         Semantics(
                           header: true,
-                          child: Text(
-                            '확인 기록에 저장했어요',
-                            style: textTheme.titleMedium,
-                          ),
+                          child: Text('저장 완료', style: textTheme.titleMedium),
                         ),
                         Text(formatTakenAt(summary.takenAt), style: muted),
                       ],
@@ -288,19 +247,8 @@ class _SaveDoneSheetState extends ConsumerState<SaveDoneSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.s12),
-              Text('확인한 약의 이름만 저장하고 사진은 저장하지 않아요.', style: muted),
               const SizedBox(height: AppSpacing.s20),
-              AppButton(label: '홈으로', onPressed: _close),
-              if (removeError != null) ...[
-                const SizedBox(height: AppSpacing.s8),
-                AppErrorText(removeError),
-              ],
-              AppButton(
-                label: '잘못 저장했어요, 기록에서 빼기',
-                kind: AppButtonKind.text,
-                onPressed: _removing ? null : _remove,
-              ),
+              AppButton(label: '홈으로', onPressed: close),
             ],
           ),
         ),

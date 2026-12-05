@@ -40,17 +40,13 @@ Future<bool> renameRecord(
 }
 
 /// 2-2-d 확인 뒤 기록을 지운다. 지웠으면 true.
-///
-/// 못 지운 이유는 [onFailed]로 알린다. 없으면 토스트. 시트 위처럼 토스트가 가려지는 곳에서 넘긴다.
 Future<bool> confirmDeleteRecord(
   BuildContext context,
   WidgetRef ref,
-  String recordId, {
-  void Function(String message)? onFailed,
-}) async {
+  String recordId,
+) async {
   void fail(String message) {
-    if (!context.mounted) return;
-    onFailed != null ? onFailed(message) : showAppToast(context, message);
+    if (context.mounted) showAppToast(context, message);
   }
 
   final confirmed = await showAppConfirmDialog(

@@ -66,11 +66,6 @@ class _BodyState extends State<_Body> {
   Widget build(BuildContext context) {
     final record = widget.record;
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
-    final identified = record.drugs
-        .where((d) => d.method == ConfirmMethod.identified)
-        .length;
-    final selected = record.drugs.length - identified;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -129,31 +124,11 @@ class _BodyState extends State<_Body> {
                   '확인한 약 ${record.drugs.length}개를 저장했어요.',
                   style: textTheme.titleMedium,
                 ),
-                // 안전 규칙 5: 기록에 없는 알약이 있을 수 있다는 것을 숨기지 않는다.
-                Text('모르는 약과 후보를 고르지 않은 약은 기록에 남지 않아요.', style: muted),
               ],
             ),
           ),
-          Wrap(
-            spacing: AppSpacing.s8,
-            runSpacing: AppSpacing.s8,
-            children: [
-              if (identified > 0)
-                StatusTag(status: PillStatus.found, text: '찾았어요 $identified'),
-              if (selected > 0)
-                StatusTag(
-                  status: PillStatus.candidates,
-                  text: '직접 고름 $selected',
-                ),
-            ],
-          ),
           for (final (index, drug) in record.drugs.indexed)
             _DrugCard(number: index + 1, item: drug),
-          Text(
-            '카드를 누르면 약 정보를 볼 수 있어요.',
-            textAlign: TextAlign.center,
-            style: muted,
-          ),
         ],
       ),
     );

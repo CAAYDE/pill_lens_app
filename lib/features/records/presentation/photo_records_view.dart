@@ -1,6 +1,5 @@
 // 화면 2 확인 기록의 촬영 기록 탭(2-2-a 제목 편집, 2-2-e1 기록 없음, 2-2-f 기간 선택)
-// 복용 기록 목록 API(#103)는 확인한 약만 돌려준다. 모르는 약과 고르지 않은 후보는 기록에 없어서
-// Figma의 「4개 중 3개 식별, 모르는 약 1개」 대신 「확인한 약 N개」만 쓴다(12/4 지호).
+// 복용 기록 목록 API(#103)는 확인한 약만 돌려준다. 카드에는 약 목록만 보인다(개수, 확인 방식 표시는 12/5 지호가 뺌).
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -14,7 +13,7 @@ import 'record_actions.dart';
 import 'record_period.dart';
 import 'record_providers.dart';
 
-/// 카드 안에 미리 보이는 약 줄 수. 나머지는 「자세히 보기」(2-2-c)에서 본다.
+/// 카드 안에 미리 보이는 약 줄 수. 나머지는 「상세보기」(2-2-c)에서 본다.
 const _previewDrugCount = 4;
 
 /// 확인 기록 화면의 촬영 기록 탭 본문. 바깥 스크롤 안에 넣는다.
@@ -80,20 +79,11 @@ class _PhotoRecordsViewState extends ConsumerState<PhotoRecordsView> {
       final recordDay = DateTime(at.year, at.month, at.day);
       if (recordDay != day) {
         day = recordDay;
-        final count = records
-            .where(
-              (other) =>
-                  other.takenAt.year == at.year &&
-                  other.takenAt.month == at.month &&
-                  other.takenAt.day == at.day,
-            )
-            .length;
         widgets.add(
           _DayHeader(
             title: at.year == now.year
                 ? '${at.month}월 ${at.day}일'
                 : '${at.year}년 ${at.month}월 ${at.day}일',
-            count: count,
           ),
         );
       }
@@ -111,36 +101,21 @@ class _PhotoRecordsViewState extends ConsumerState<PhotoRecordsView> {
 }
 
 class _DayHeader extends StatelessWidget {
-  const _DayHeader({required this.title, required this.count});
+  const _DayHeader({required this.title});
 
   final String title;
-  final int count;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-          Text(
-            '$count건',
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+        ),
       ),
     );
   }
@@ -165,7 +140,6 @@ class RecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final preview = record.drugs.take(_previewDrugCount).toList();
-    final hidden = record.drugs.length - preview.length;
 
     void openDetail() => context.pushNamed(
       Routes.recordDetail,
@@ -212,13 +186,6 @@ class RecordCard extends StatelessWidget {
               ],
             ),
           const SizedBox(height: 10),
-          Text(
-            '확인한 약 ${record.drugs.length}개',
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
             decoration: BoxDecoration(
@@ -229,16 +196,6 @@ class RecordCard extends StatelessWidget {
               children: [
                 for (final (index, drug) in preview.indexed)
                   RecordDrugLine(number: index + 1, drug: drug),
-                if (hidden > 0)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text(
-                      '외 $hidden개',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -251,7 +208,7 @@ class RecordCard extends StatelessWidget {
                 spacing: 2,
                 children: [
                   Text(
-                    '자세히 보기',
+                    '상세보기',
                     style: textTheme.labelMedium?.copyWith(
                       color: AppColors.primary,
                     ),
@@ -281,7 +238,7 @@ String confirmMethodLabel(ConfirmMethod method) => switch (method) {
 /// 약 이름 아래 한 줄(각인, 없으면 제형).
 String? recordDrugSubtitle(MedicationRecordDrug item) {
   final drug = item.drug;
-  if (drug == null) return '약 정보를 찾지 못했어요';
+  if (drug == null) return '정보 없음';
   return drug.printLine ?? drug.formLabel;
 }
 
@@ -318,15 +275,6 @@ class RecordDrugLine extends StatelessWidget {
                     ),
                   ),
               ],
-            ),
-          ),
-          Text(
-            confirmMethodLabel(drug.method),
-            style: textTheme.bodySmall?.copyWith(
-              color: drug.method == ConfirmMethod.identified
-                  ? AppColors.primary
-                  : AppColors.textSecondary,
-              fontWeight: FontWeight.w600,
             ),
           ),
           if (drug.drug != null)
@@ -412,21 +360,19 @@ class _EmptyRecords extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s12),
           Text(
-            filtered ? '이 기간에는 촬영 기록이 없어요' : '아직 촬영 기록이 없어요',
+            filtered ? '기록 없음' : '아직 촬영 기록이 없어요',
             textAlign: TextAlign.center,
             style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: AppSpacing.s12),
-          Text(
-            filtered
-                ? '기간을 바꾸면 다른 기록을 볼 수 있어요.'
-                : '알약을 찍고 결과 화면에서 기록에 저장 버튼을\n누르면 여기에 모여요.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
           if (!filtered) ...[
+            const SizedBox(height: AppSpacing.s12),
+            Text(
+              '알약 촬영 후 저장 버튼을 눌러주세요',
+              textAlign: TextAlign.center,
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
             const SizedBox(height: AppSpacing.s16),
             FilledButton(
               onPressed: () => context.pushNamed(Routes.capture),
@@ -452,7 +398,7 @@ class _LoadFailed extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text('촬영 기록을 불러오지 못했어요.', style: Theme.of(context).textTheme.bodySmall),
+        Text('촬영 기록을 불러오지 못했어요', style: Theme.of(context).textTheme.bodySmall),
         TextButton(onPressed: onRetry, child: const Text('다시 시도')),
       ],
     );

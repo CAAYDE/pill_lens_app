@@ -99,21 +99,21 @@ String _title(DateTime at) =>
     '${at.year}년 ${at.month}월 ${at.day}일 ${at.hour}시 ${at.minute}분';
 
 void main() {
-  testWidgets('처음에는 이번 달 기록만 날짜별로 보이고 확인한 약 수만 쓴다 (2)', (tester) async {
+  testWidgets('처음에는 이번 달 기록만 날짜별로 약 목록만 보인다 (2)', (tester) async {
     final items = _recordsAroundNow();
     await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
     final now = DateTime.now();
 
     expect(find.text('${now.month}월 전체'), findsOneWidget);
     expect(find.text('${now.month}월 1일'), findsOneWidget);
-    expect(find.text('1건'), findsOneWidget);
     expect(find.text(_title(items[0].takenAt)), findsOneWidget);
     expect(find.text(_title(items[1].takenAt)), findsNothing);
-    expect(find.text('확인한 약 3개'), findsOneWidget);
     expect(find.text('[제품명 A]'), findsOneWidget);
     expect(find.text('각인 ABC'), findsOneWidget);
-    expect(find.text('찾았어요'), findsNWidgets(2));
-    expect(find.text('직접 고름'), findsOneWidget);
+    // 개수와 확인 방식은 카드에 쓰지 않는다(12/5 문구).
+    expect(find.textContaining('확인한 약'), findsNothing);
+    expect(find.text('찾았어요'), findsNothing);
+    expect(find.text('직접 고름'), findsNothing);
     // 모르는 약은 서버에 없으므로 「N개 중 M개 식별」을 지어내지 않는다.
     expect(find.textContaining('식별'), findsNothing);
   });
@@ -181,11 +181,11 @@ void main() {
     expect(container.read(routerProvider).state.name, Routes.capture);
   });
 
-  testWidgets('이번 달에 기록이 없으면 기간을 바꾸라고 알린다', (tester) async {
+  testWidgets('이번 달에 기록이 없으면 기록 없음만 보인다', (tester) async {
     final old = _recordsAroundNow().sublist(1);
     await _pumpRecords(tester, MemoryMedicationRecordRepository(old));
 
-    expect(find.text('이 기간에는 촬영 기록이 없어요'), findsOneWidget);
+    expect(find.text('기록 없음'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '알약 촬영하기'), findsNothing);
   });
 
@@ -215,7 +215,7 @@ void main() {
       await _tap(tester, find.text('지우기'));
 
       expect(records.deleted, ['this']);
-      expect(find.text('이 기간에는 촬영 기록이 없어요'), findsOneWidget);
+      expect(find.text('기록 없음'), findsOneWidget);
     });
 
     testWidgets('서버에 API가 없으면 준비 중이라고 알리고 바꾸지 않는다', (tester) async {
@@ -241,20 +241,17 @@ void main() {
   });
 
   group('기록 상세 (2-2-c)', () {
-    testWidgets('자세히 보기로 들어가 약 카드를 누르면 약 정보로 간다', (tester) async {
+    testWidgets('상세보기로 들어가 약 카드를 누르면 약 정보로 간다', (tester) async {
       final container = await _pumpRecords(
         tester,
         MemoryMedicationRecordRepository(_recordsAroundNow()),
       );
 
-      await _tap(tester, find.text('자세히 보기'));
+      await _tap(tester, find.text('상세보기'));
       expect(find.byType(RecordDetailPage), findsOneWidget);
       expect(find.text('촬영 기록 상세'), findsOneWidget);
       expect(find.text('확인한 약 3개를 저장했어요.'), findsOneWidget);
-      // 안전 규칙 5: 기록에 없는 알약이 있을 수 있다는 것을 숨기지 않는다.
-      expect(find.text('모르는 약과 후보를 고르지 않은 약은 기록에 남지 않아요.'), findsOneWidget);
-      expect(find.text('찾았어요 2'), findsOneWidget);
-      expect(find.text('직접 고름 1'), findsOneWidget);
+      expect(find.text('찾았어요 2'), findsNothing);
 
       await _tap(tester, find.text('[제품명 B]'));
       final router = container.read(routerProvider);
@@ -265,7 +262,7 @@ void main() {
     testWidgets('상세에서 지우면 목록으로 돌아간다', (tester) async {
       final records = MemoryMedicationRecordRepository(_recordsAroundNow());
       final container = await _pumpRecords(tester, records);
-      await _tap(tester, find.text('자세히 보기'));
+      await _tap(tester, find.text('상세보기'));
 
       await _tap(tester, find.byTooltip('이름 바꾸기와 지우기'));
       await _tap(tester, find.byTooltip('기록 지우기'));

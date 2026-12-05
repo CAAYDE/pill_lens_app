@@ -366,7 +366,7 @@ void main() {
         (itemSeq: '1', method: ConfirmMethod.identified),
         (itemSeq: '23', method: ConfirmMethod.selected),
       ]);
-      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+      expect(find.text('저장 완료'), findsOneWidget);
       expect(find.text('타이레놀정500밀리그람, 후보약다정'), findsOneWidget);
       // 안전 규칙 5: 기록에 남지 않은 알약을 숨기지 않는다.
       expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
@@ -374,7 +374,7 @@ void main() {
       // 바깥을 눌러도 닫히지 않는다(두 번 저장 막기).
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
-      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+      expect(find.text('저장 완료'), findsOneWidget);
 
       await _tap(tester, find.text('홈으로'));
       expect(
@@ -499,49 +499,6 @@ void main() {
       expect(records.saved, isEmpty);
     });
 
-    testWidgets('기록에서 빼기는 삭제 API가 없어 시트 안에 준비 중이라고 보인다', (tester) async {
-      final records = MemoryMedicationRecordRepository(const [], false);
-      final container = await _pumpApp(
-        tester,
-        _FakeIdentify([_fourPills]),
-        records: records,
-      );
-      await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
-      await _tap(tester, find.text('기록에 저장'));
-
-      await _tap(tester, find.text('잘못 저장했어요, 기록에서 빼기'));
-      expect(find.text('이 기록을 지울까요?'), findsOneWidget);
-      await _tap(tester, find.text('지우기'));
-
-      expect(find.text('기록 지우기는 아직 준비 중이에요'), findsOneWidget);
-      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
-      expect(records.items, hasLength(1));
-    });
-
-    testWidgets('삭제 API가 생기면 기록에서 빼고 홈으로 간다', (tester) async {
-      final records = MemoryMedicationRecordRepository();
-      final container = await _pumpApp(
-        tester,
-        _FakeIdentify([_fourPills]),
-        records: records,
-      );
-      await _afterShot(tester, container);
-      await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
-      await _tap(tester, find.text('기록에 저장'));
-
-      await _tap(tester, find.text('잘못 저장했어요, 기록에서 빼기'));
-      await _tap(tester, find.text('지우기'));
-
-      expect(records.deleted, ['100']);
-      expect(records.items, isEmpty);
-      expect(
-        container.read(routerProvider).state.matchedLocation,
-        RoutePaths.home,
-      );
-      expect(find.text('최근 확인 기록'), findsNothing);
-    });
-
     testWidgets('저장에 실패하면 결과 화면에 남아 서버 문구를 보인다', (tester) async {
       final records = MemoryMedicationRecordRepository()
         ..saveError = apiError(ApiErrorCode.network, '인터넷 연결을 확인해 주세요');
@@ -555,12 +512,12 @@ void main() {
       await _tap(tester, find.text('기록에 저장'));
 
       expect(find.text('기록을 저장하지 못했어요.\n인터넷 연결을 확인해 주세요'), findsOneWidget);
-      expect(find.text('확인 기록에 저장했어요'), findsNothing);
+      expect(find.text('저장 완료'), findsNothing);
       expect(container.read(captureSessionProvider).result, isNotNull);
 
       records.saveError = null;
       await _tap(tester, find.text('기록에 저장'));
-      expect(find.text('확인 기록에 저장했어요'), findsOneWidget);
+      expect(find.text('저장 완료'), findsOneWidget);
     });
   });
 }
