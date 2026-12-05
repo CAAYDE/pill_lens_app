@@ -71,7 +71,6 @@ class _NoPills extends StatelessWidget {
     return CaptureLayout(
       headerTitle: '검출 확인',
       title: CaptureLayout.plainTitle(context, '알약을 찾지 못했어요'),
-      description: '약통 한 칸이 화면에 가득 차게 다시 찍어 주세요.',
       bottom: [
         AppButton(label: '다시 찍기', onPressed: () => Navigator.maybePop(context)),
         AppButton(
@@ -107,9 +106,8 @@ class _NoPills extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.s16),
         const CaptureNote(
-          '알약끼리 겹치지 않게 펼쳐 주세요.\n'
-          '빛 반사가 없는 밝은 곳에서 찍어 주세요.\n'
-          '알약이 아닌 것만 있다면 그대로 0개로 보여요.',
+          '약들이 네모 안에 들어오게 다시 찍어주세요\n'
+          '빛 반사가 없는 밝은 곳에서 찍으면 더 잘 찾아요',
           center: false,
         ),
       ],
