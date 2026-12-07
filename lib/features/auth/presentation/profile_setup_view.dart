@@ -7,6 +7,7 @@ import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/step_bar.dart';
 
 /// 04 소셜 가입과 04-b 이메일 가입이 같이 쓰는 프로필 설정 화면 본문.
+/// 「다음」을 누르면 약관 동의로 넘어가고, 가입 호출은 약관 동의 화면이 한다(로그인 후보 2, 11/24).
 class ProfileSetupView extends StatefulWidget {
   const ProfileSetupView({
     super.key,
@@ -20,8 +21,8 @@ class ProfileSetupView extends StatefulWidget {
   final String helper;
   final String? initialName;
 
-  /// 실패 처리는 호출한 화면이 맡는다.
-  final Future<void> Function(String name) onSubmit;
+  /// 앞뒤 공백을 뺀 이름을 받아 다음 화면으로 넘긴다.
+  final ValueChanged<String> onSubmit;
 
   @override
   State<ProfileSetupView> createState() => _ProfileSetupViewState();
@@ -34,22 +35,13 @@ class _ProfileSetupViewState extends State<ProfileSetupView> {
   late final _nameController = TextEditingController(
     text: widget.initialName?.characters.take(_maxNameLength).string,
   );
-  bool _saving = false;
-
   @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    setState(() => _saving = true);
-    try {
-      await widget.onSubmit(_nameController.text.trim());
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
+  void _submit() => widget.onSubmit(_nameController.text.trim());
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +101,6 @@ class _ProfileSetupViewState extends State<ProfileSetupView> {
                           maxLength: _maxNameLength,
                           autofillHints: const [AutofillHints.name],
                           textInputAction: TextInputAction.done,
-                          enabled: !_saving,
                         ),
                       ),
                     ],
@@ -117,19 +108,10 @@ class _ProfileSetupViewState extends State<ProfileSetupView> {
                 ),
               ),
               const SizedBox(height: AppSpacing.s12),
-              Text(
-                '다음은 처방 정보를 불러오기 위한\n선택 서비스 연동 단계예요.',
-                textAlign: TextAlign.center,
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s12),
               ValueListenableBuilder(
                 valueListenable: _nameController,
                 builder: (context, value, _) => AppButton(
-                  label: '저장하고 서비스 연동하기',
-                  loading: _saving,
+                  label: '다음',
                   onPressed: value.text.trim().isEmpty ? null : _submit,
                 ),
               ),
