@@ -23,7 +23,7 @@ class Prescription {
   final String id;
   final PrescriptionSource source;
 
-  /// 간편인증은 조제일(정보가 없으면 null), 처방전 촬영과 직접 입력은 등록일.
+  /// 간편인증은 조제일, 촬영은 사진에서 고른 날짜, 직접 입력은 등록일.
   final DateTime? date;
   final List<PrescribedDrug> drugs;
 
@@ -37,7 +37,7 @@ class Prescription {
     return names.isEmpty ? null : names.join(', ');
   }
 
-  bool get hasPrescribedDate => source == PrescriptionSource.easyAuth;
+  bool get hasPrescribedDate => source != PrescriptionSource.manual;
 }
 
 /// 처방 약 한 줄(1-2-A 약품 상세의 원본).
@@ -49,6 +49,10 @@ class PrescribedDrug {
     this.timesPerDay,
     this.days,
     this.ingredients,
+    this.content,
+    this.formula,
+    this.drugCode,
+    this.atcCode,
     this.itemSeq,
   });
 
@@ -67,6 +71,11 @@ class PrescribedDrug {
 
   /// 「아세트아미노펜 500mg」.
   final String? ingredients;
+
+  final String? content;
+  final String? formula;
+  final String? drugCode;
+  final String? atcCode;
 
   /// 「1회 1정, 하루 3회, 3일」. 직접 입력처럼 복용 정보가 없으면 null.
   String? get doseLine {

@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../../core/ocr/ocr_runner.dart';
 import 'hocr.dart';
 import 'ocr_preprocess.dart';
-import 'ocr_runner.dart';
 
 typedef DoseCrop = ({String label, Uint8List png, String? text});
 typedef DoseRetry = ({

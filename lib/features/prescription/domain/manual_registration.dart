@@ -62,7 +62,9 @@ PrescriptionAddResult registerSkippingDuplicates(
   }
   return PrescriptionAddResult(
     source: first.source,
-    registeredAt: first.date ?? DateTime.now(),
+    registeredAt: first.source == PrescriptionSource.photo
+        ? DateTime.now()
+        : first.date ?? DateTime.now(),
     skipped: skipped,
     added: added.isEmpty
         ? null

@@ -34,6 +34,7 @@ import '../features/prescription/presentation/easy_auth/easy_auth_wait_page.dart
 import '../features/prescription/presentation/manual/drug_search_page.dart';
 import '../features/prescription/presentation/manual/prescription_added_page.dart';
 import '../features/prescription/presentation/prescription_detail_page.dart';
+import '../features/prescription/presentation/prescription_photo_page.dart';
 import '../features/prescription/presentation/prescription_import_choice_page.dart';
 import '../features/records/presentation/records_page.dart';
 import 'providers.dart';
@@ -62,6 +63,7 @@ abstract final class Routes {
   /// 11/25부터 옛 09-B 처방 상세(약 빼기)도 이 화면 카드 안에서 한다.
   static const importReview = '09';
   static const shootingGuide = '10';
+  static const prescriptionPhoto = '05-B';
   static const drugSearch = '05-C';
   static const prescriptionAdded = '09-D';
   static const home = '1';
@@ -100,6 +102,8 @@ abstract final class RoutePaths {
   static const easyAuthFailed = '/prescriptions/easy-auth/failed';
   static const importReview = '/prescriptions/import/review';
   static const shootingGuide = '/prescriptions/import/done';
+
+  static const prescriptionPhoto = '/prescriptions/add/photo';
 
   /// extra로 가입 직후 흐름인지(bool)를 받는다.
   static const drugSearch = '/prescriptions/add/search';
@@ -300,6 +304,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: Routes.shootingGuide,
         path: RoutePaths.shootingGuide,
         builder: (context, state) => const ShootingGuidePage(),
+      ),
+      GoRoute(
+        name: Routes.prescriptionPhoto,
+        path: RoutePaths.prescriptionPhoto,
+        builder: (context, state) =>
+            PrescriptionPhotoPage(fromOnboarding: state.extra == true),
       ),
       GoRoute(
         name: Routes.drugSearch,

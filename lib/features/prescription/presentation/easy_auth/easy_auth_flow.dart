@@ -42,7 +42,7 @@ class PrescriptionImportDraft {
   /// 09 처방 내역 확인에서 보이는 불러온 처방. 「빼기」로 줄어든다.
   final List<Prescription> results;
 
-  /// 05-C 직접 입력으로 만든 처방을 09에 올렸으면 true. 09 문구와 다음 화면(09-D)이 달라진다.
+  /// 촬영 또는 직접 입력으로 만든 처방을 09에 올렸으면 true. 09 문구와 다음 화면(09-D)이 달라진다.
   final bool manual;
 
   PrescriptionImportDraft copyWith({
@@ -80,8 +80,8 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
   void begin({required bool fromOnboarding}) =>
       state = PrescriptionImportDraft(fromOnboarding: fromOnboarding);
 
-  /// 05-C 직접 입력으로 만든 처방을 09 처방 내역 확인에 올린다. 간편인증 값은 쓰지 않는다.
-  void reviewManual(
+  /// 촬영 또는 직접 입력으로 만든 처방을 09 처방 내역 확인에 올린다. 간편인증 값은 쓰지 않는다.
+  void reviewEntered(
     Prescription prescription, {
     required bool fromOnboarding,
   }) => state = PrescriptionImportDraft(

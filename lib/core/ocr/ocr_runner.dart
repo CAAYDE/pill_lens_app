@@ -1,5 +1,5 @@
-// 개발용: tesseract_ocr 플러그인 호출을 한곳에 모은다.
-// 05-B를 만들 때 이 파일을 lib/features 쪽 Repository로 옮길 수 있게 화면과 떼어 둔다.
+// 처방전 촬영과 개발용 OCR 화면이 공유하는 OCR 호출.
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tesseract_ocr/ocr_engine_config.dart';

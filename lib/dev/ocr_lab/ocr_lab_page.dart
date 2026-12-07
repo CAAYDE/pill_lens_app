@@ -14,9 +14,9 @@ import '../../app/theme/app_colors.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/ocr/ocr_runner.dart';
 import 'hocr.dart';
 import 'ocr_preprocess.dart';
-import 'ocr_runner.dart';
 
 /// 이 점수 밑의 단어는 주황으로 표시한다(x_wconf 0~100).
 const _lowConfidence = 60;
