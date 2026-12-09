@@ -203,6 +203,33 @@ void main() {
     expect(_registerButton(tester).onPressed, isNull);
   });
 
+  testWidgets('담은 약이 있으면 뒤로 가기 전에 묻고, 없으면 바로 나간다 (12/3)', (tester) async {
+    final (container, _, _) = await _pumpApp(tester);
+    await _openDrugSearch(tester, container);
+
+    // 담은 약이 없으면 묻지 않는다.
+    await _tap(tester, find.byTooltip('뒤로 가기'));
+    expect(find.byType(DrugSearchPage), findsNothing);
+    await _tap(tester, find.text('다음'));
+    await _search(tester, '타이레놀');
+    await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
+
+    // 헤더 ‹: 취소하면 그대로 남는다.
+    await _tap(tester, find.byTooltip('뒤로 가기'));
+    expect(find.text('추가한 약을 두고 나갈까요?'), findsOneWidget);
+    expect(find.text('지금 나가면 추가한 약 1개가 사라져요.'), findsOneWidget);
+    await _tap(tester, find.text('취소'));
+    expect(find.byType(DrugSearchPage), findsOneWidget);
+    expect(find.text('추가한 약 1개'), findsOneWidget);
+
+    // 시스템 뒤로 가기도 같은 팝업, 「나가기」면 나간다.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('추가한 약을 두고 나갈까요?'), findsOneWidget);
+    await _tap(tester, find.text('나가기'));
+    expect(find.byType(DrugSearchPage), findsNothing);
+  });
+
   testWidgets('끌거나 빈 곳, 「추가」를 누르면 키보드가 내려간다 (11/25)', (tester) async {
     final (container, _, _) = await _pumpApp(tester);
     await _openDrugSearch(tester, container);

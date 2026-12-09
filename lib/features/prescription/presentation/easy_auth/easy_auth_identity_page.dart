@@ -45,6 +45,12 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
     _identityBack,
   ]);
 
+  // 주민등록번호 두 칸과 화면 아래 보안 키패드를 잇는다. 값은 위 두 컨트롤러에 그대로 들어간다.
+  late final _identityKeypad = IdentityKeypadController(
+    front: _identityFront,
+    back: _identityBack,
+  )..addListener(_onKeypadChanged);
+
   String? _phoneError;
   String? _identityError;
 
@@ -57,9 +63,13 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
     _name.dispose();
     _phone.dispose();
     _identityFront.dispose();
+    _identityKeypad.dispose();
     _identityBack.dispose();
     super.dispose();
   }
+
+  // 키패드를 열고 닫을 때 아래 버튼 자리를 키패드로 바꾼다.
+  void _onKeypadChanged() => setState(() {});
 
   Future<void> _submit() async {
     final phone = _digits(_phone.text);
@@ -129,6 +139,9 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
         badge: app == null ? null : '${app.label} 간편인증',
         title: '본인 정보를 입력해 주세요',
         description: '간편인증 요청을 보내는 데 필요해요.',
+        keypad: _identityKeypad.isOpen
+            ? IdentityKeypad(controller: _identityKeypad)
+            : null,
         bottom: [
           ListenableBuilder(
             listenable: _form,
@@ -165,12 +178,13 @@ class _EasyAuthIdentityPageState extends ConsumerState<EasyAuthIdentityPage> {
             keyboardType: TextInputType.phone,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.telephoneNumber],
+            // 키보드의 다음을 누르면 주민등록번호 앞자리 키패드를 연다.
+            onSubmitted: (_) => _identityKeypad.open(IdentityPart.front),
             enabled: !_busy,
           ),
           const SizedBox(height: AppSpacing.s16),
           IdentityNumberField(
-            front: _identityFront,
-            back: _identityBack,
+            controller: _identityKeypad,
             errorText: _identityError,
             enabled: !_busy,
           ),

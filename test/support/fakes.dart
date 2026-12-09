@@ -77,6 +77,8 @@ class FakeAuthRepository implements AuthRepository {
   bool withdrawn = false;
 
   Map<String, String>? lastSignup;
+  Map<String, String?>? lastSocialSignup;
+  ApiException? socialSignupError;
   Map<String, String>? lastReset;
 
   Future<T> _answer<T>(ApiException? error, T value) async {
@@ -146,7 +148,10 @@ class FakeAuthRepository implements AuthRepository {
   Future<TokenPair> completeSocialSignup({
     required String signupToken,
     String? name,
-  }) async => _tokens;
+  }) {
+    lastSocialSignup = {'token': signupToken, 'name': name};
+    return _answer(socialSignupError, _tokens);
+  }
 
   @override
   Future<void> logout(String refreshToken) async {}
