@@ -14,6 +14,7 @@ import '../../../core/network/api_error.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../domain/identify_models.dart';
+import '../../prescription/presentation/prescription_providers.dart';
 import 'capture_providers.dart';
 import 'widgets/capture_layout.dart';
 import 'widgets/pill_photo.dart';
@@ -81,6 +82,9 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
       _step = _photo == null ? _Step.preparing : _Step.sending;
     });
 
+    // 처방 목록은 사진 변환과 동시에 받기 시작한다(식별 요청 앞에 기다리는 시간을 줄임).
+    final candidates = _candidates();
+
     var photo = _photo;
     if (photo == null) {
       try {
@@ -103,14 +107,13 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
       });
     }
 
+    final codes = await candidates;
+    if (!mounted) return;
     final IdentifyResult result;
     try {
       result = await ref
           .read(identifyRepositoryProvider)
-          .identify(
-            photo,
-            candidates: ref.read(prescriptionCandidatesProvider),
-          );
+          .identify(photo, candidates: codes);
     } on ApiException catch (error) {
       _fail(_apiFailure(error));
       return;
@@ -118,6 +121,24 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
     if (!mounted) return;
     setState(() => _step = _Step.done);
     _finish(photo, result);
+  }
+
+  /// 서버에 저장된 처방의 약 코드. 처방 목록을 못 읽으면 후보 없이 식별한다
+  /// (처방이 없는 사람과 같고, 판정 기준은 AI 서버가 그대로 지킨다).
+  ///
+  /// 처방 목록이 실패했다고 식별까지 막지는 않는다. 후보는 범위를 좁히는 보조 정보일 뿐이다.
+  /// 후보가 없어도 확신이 낮으면 서버가 「모르는 약」으로 돌려주므로 안전 규칙 1은 깨지지 않는다.
+  Future<List<String>> _candidates() async {
+    // 앞서 목록 읽기가 실패해 있으면 이번 촬영에서 한 번 더 읽는다.
+    if (ref.read(prescriptionsProvider).hasError) {
+      ref.invalidate(prescriptionsProvider);
+    }
+    try {
+      return await ref.read(prescriptionCandidatesProvider.future);
+    } catch (_) {
+      // 사진 변환이 실패하면 이 결과는 기다리지 않고 버려진다. 어떤 실패든 여기서 끝낸다.
+      return const [];
+    }
   }
 
   void _finish(NormalizedPhoto photo, IdentifyResult result) {

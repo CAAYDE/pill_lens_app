@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
+import 'package:pilllens/app/router.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
-import 'package:pilllens/features/prescription/data/fake_prescription_repository.dart';
+import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/drug_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_import_choice_page.dart';
@@ -13,11 +15,12 @@ import 'package:pilllens/features/records/presentation/records_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/prescription_fakes.dart';
 
 /// 로그인된 채로 홈에서 시작한다.
 Future<void> _pumpApp(
   WidgetTester tester, {
-  PrescriptionScenario scenario = PrescriptionScenario.imported,
+  List<Prescription>? prescriptions,
   Size size = const Size(390, 844),
 }) async {
   tester.view.physicalSize = size;
@@ -36,7 +39,9 @@ Future<void> _pumpApp(
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
         prescriptionRepositoryProvider.overrideWithValue(
-          FakePrescriptionRepository(scenario: scenario),
+          MemoryPrescriptionRepository(
+            prescriptions ?? SamplePrescriptions.imported,
+          ),
         ),
       ],
       child: const PillLensApp(),
@@ -75,7 +80,7 @@ void main() {
   }
 
   testWidgets('처방이 없으면 등록 안내가 뜨고 05-M으로 간다 (1-2-e)', (tester) async {
-    await _pumpApp(tester, scenario: PrescriptionScenario.empty);
+    await _pumpApp(tester, prescriptions: const []);
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
     await _tap(tester, find.text('처방 내역'));
 
@@ -107,7 +112,7 @@ void main() {
   });
 
   testWidgets('촬영으로 등록한 처방은 등록일과 등록 방식을 보인다', (tester) async {
-    await _pumpApp(tester, scenario: PrescriptionScenario.registered);
+    await _pumpApp(tester, prescriptions: SamplePrescriptions.registered);
     await _tap(tester, find.text('처방전 촬영'));
 
     expect(find.text('등록일 2026.10.29, 약 3개'), findsOneWidget);
@@ -145,5 +150,14 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('다시 저장해 없어진 옛 처방 id로 들어가면 찾지 못했다고 보인다 (#99)', (tester) async {
+    await _pumpApp(tester);
+    GoRouter.of(tester.element(find.byType(HomePage)))
+        .pushNamed(Routes.prescriptionDetail, pathParameters: {'id': '999'});
+    await tester.pumpAndSettle();
+    expect(find.byType(PrescriptionDetailPage), findsOneWidget);
+    expect(find.text('처방을 찾지 못했어요.'), findsOneWidget);
   });
 }
