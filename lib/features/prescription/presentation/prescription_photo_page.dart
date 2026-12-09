@@ -518,6 +518,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       id: 'photo-${DateTime.now().microsecondsSinceEpoch}',
       source: PrescriptionSource.photo,
       date: date,
+      dispensed: true,
       drugs: List.of(_drugs),
     );
     ref

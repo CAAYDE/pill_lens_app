@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pilllens/dev/ocr_lab/ocr_runner.dart';
+import 'package:pilllens/core/ocr/ocr_runner.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
