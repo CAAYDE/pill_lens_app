@@ -1,32 +1,21 @@
-import '../../prescription/domain/prescription_models.dart'
-    show comparePrescriptionDates;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../prescription/data/fake_prescription_repository.dart';
-import '../../prescription/presentation/easy_auth/easy_auth_flow.dart';
 import '../../prescription/presentation/prescription_providers.dart';
 import '../data/fake_home_repository.dart';
 import '../domain/home_models.dart';
 import '../domain/home_repository.dart';
 
-final homeRepositoryProvider = Provider<HomeRepository>((ref) {
-  final prescriptions = ref.watch(prescriptionRepositoryProvider);
-  return FakeHomeRepository(
-    prescriptions: prescriptions is FakePrescriptionRepository
-        ? prescriptions
-        : null,
-  );
-});
+final homeRepositoryProvider = Provider<HomeRepository>(
+  (ref) => FakeHomeRepository(),
+);
 
-/// 간편인증으로 방금 불러온 처방도 처방 카드에 합친다(최신순).
+/// 처방 카드는 서버에 저장된 처방 목록(최신순), 최근 확인 기록은 아직 Fake.
+/// 실패하면 자동으로 다시 부르지 않고 홈의 「다시 시도」를 기다린다.
 final homeDataProvider = FutureProvider<HomeData>((ref) async {
-  final imported = ref.watch(sessionPrescriptionsProvider);
-  final data = await ref.watch(homeRepositoryProvider).fetchHome();
-  if (imported.isEmpty) return data;
-  final prescriptions = [
-    ...imported.map(HomePrescription.from),
-    ...data.prescriptions,
-  ]..sort((a, b) => comparePrescriptionDates(a.date, b.date));
-  return HomeData(prescriptions: prescriptions, records: data.records);
-});
+  final prescriptions = await ref.watch(prescriptionsProvider.future);
+  final records = await ref.watch(homeRepositoryProvider).fetchRecords();
+  return HomeData(
+    prescriptions: prescriptions.map(HomePrescription.from).toList(),
+    records: records,
+  );
+}, retry: (retryCount, error) => null);

@@ -10,13 +10,12 @@ import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
 import 'package:pilllens/features/catalog/presentation/drug_info_page.dart';
 import 'package:pilllens/features/catalog/presentation/dur_detail_page.dart';
-import 'package:pilllens/features/prescription/data/fake_prescription_repository.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
-import 'package:pilllens/features/prescription/domain/prescription_repository.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/prescription_fakes.dart';
 
 /// 서버 응답 모양 그대로 만든 예시(문구는 식약처 원문 형식).
 final _withDur = catalogDrugFromJson({
@@ -57,45 +56,26 @@ final _noDur = catalogDrugFromJson({
   'dur': [],
 });
 
-/// Fake 9월 30일 처방에 카탈로그 코드를 붙인 것. C는 DUR 있음, E는 DUR 없음, F는 연결 안 됨.
-class _LinkedPrescriptions implements PrescriptionRepository {
-  final _base = FakePrescriptionRepository(
-    scenario: PrescriptionScenario.imported,
-  );
-
-  Prescription _link(Prescription item) {
-    if (item.id != FakePrescriptionRepository.sep30.id) return item;
-    final codes = [_withDur.itemSeq, _noDur.itemSeq];
-    return Prescription(
-      id: item.id,
-      source: item.source,
-      date: item.date,
-      pharmacyName: item.pharmacyName,
-      clinicName: item.clinicName,
-      drugs: [
-        for (final (index, drug) in item.drugs.indexed)
-          PrescribedDrug(
-            name: drug.name,
-            effect: drug.effect,
-            dosePerTime: drug.dosePerTime,
-            timesPerDay: drug.timesPerDay,
-            days: drug.days,
-            ingredients: drug.ingredients,
-            itemSeq: index < codes.length ? codes[index] : null,
-          ),
-      ],
-    );
-  }
-
-  @override
-  Future<List<Prescription>> fetchPrescriptions() async =>
-      (await _base.fetchPrescriptions()).map(_link).toList();
-
-  @override
-  Future<Prescription?> fetchPrescription(String id) async {
-    final item = await _base.fetchPrescription(id);
-    return item == null ? null : _link(item);
-  }
+/// 예시 9월 30일 처방에 카탈로그 코드를 붙인 것. C는 DUR 있음, E는 DUR 없음, F는 연결 안 됨.
+MemoryPrescriptionRepository _linkedPrescriptions() {
+  final codes = [_withDur.itemSeq, _noDur.itemSeq];
+  final sep30 = SamplePrescriptions.sep30;
+  return MemoryPrescriptionRepository([
+    sep30.withDrugs([
+      for (final (index, drug) in sep30.drugs.indexed)
+        PrescribedDrug(
+          name: drug.name,
+          effect: drug.effect,
+          dosePerTime: drug.dosePerTime,
+          timesPerDay: drug.timesPerDay,
+          days: drug.days,
+          ingredients: drug.ingredients,
+          itemSeq: index < codes.length ? codes[index] : null,
+        ),
+    ]),
+    SamplePrescriptions.sep12,
+    SamplePrescriptions.aug21,
+  ]);
 }
 
 class _FakeCatalog implements CatalogRepository {
@@ -136,7 +116,7 @@ Future<_FakeCatalog> _pumpApp(WidgetTester tester) async {
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
         prescriptionRepositoryProvider.overrideWithValue(
-          _LinkedPrescriptions(),
+          _linkedPrescriptions(),
         ),
         catalogRepositoryProvider.overrideWithValue(catalog),
       ],

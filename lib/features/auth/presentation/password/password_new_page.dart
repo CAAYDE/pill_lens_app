@@ -94,7 +94,7 @@ class _PasswordNewPageState extends ConsumerState<PasswordNewPage> {
   /// 로그인 화면이나 3-1-1 비밀번호 수정으로 돌아간다.
   void _backToStart() => _fromMyPage
       ? popUntilRoute(context, Routes.passwordChange)
-      : context.goNamed(Routes.emailLogin);
+      : popUntilRoute(context, Routes.login);
 
   @override
   Widget build(BuildContext context) {

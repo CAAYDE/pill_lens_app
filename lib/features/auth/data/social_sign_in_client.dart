@@ -66,7 +66,10 @@ class SdkSocialSignInClient implements SocialSignInClient {
   Future<String> _signInNaver() async {
     final result = await FlutterNaverLogin.logIn();
     if (result.status != NaverLoginStatus.loggedIn) {
-      if (result.errorMessage?.contains('cancel') ?? false) {
+      // 네이버 SDK는 사용자가 취소하면(뒤로 가기 포함) 문구 없이 loggedOut을 돌려준다.
+      // 카카오 취소와 같은 「로그인을 취소했어요」가 나오게 취소로 본다.
+      if (result.status == NaverLoginStatus.loggedOut ||
+          (result.errorMessage?.contains('cancel') ?? false)) {
         throw const SocialSignInCancelled();
       }
       throw const SocialSignInFailed();

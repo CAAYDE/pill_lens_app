@@ -21,6 +21,7 @@ class EasyAuthLayout extends ConsumerWidget {
     this.badge,
     this.bottom = const [],
     this.stepFilled = 3,
+    this.keypad,
   });
 
   final String headerTitle;
@@ -31,6 +32,9 @@ class EasyAuthLayout extends ConsumerWidget {
 
   /// 화면 아래에 붙는 버튼과 안내.
   final List<Widget> bottom;
+
+  /// 06-A 보안 키패드처럼 화면 아래에 붙는 앱 키패드. 있으면 [bottom] 대신 보인다.
+  final Widget? keypad;
 
   /// 08-a처럼 단계 표시를 덜 채울 때.
   final int stepFilled;
@@ -44,6 +48,8 @@ class EasyAuthLayout extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.bgSurface,
       appBar: AppHeader(title: headerTitle),
+      // 키패드는 화면 맨 아래에 붙고 본문은 그 위로 줄어든다.
+      bottomNavigationBar: keypad,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
@@ -86,8 +92,9 @@ class EasyAuthLayout extends ConsumerWidget {
                   ),
                 ),
               ),
-              ...bottom,
-              if (bottom.isNotEmpty) const SizedBox(height: AppSpacing.s16),
+              if (keypad == null) ...bottom,
+              if (keypad == null && bottom.isNotEmpty)
+                const SizedBox(height: AppSpacing.s16),
             ],
           ),
         ),

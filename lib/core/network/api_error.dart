@@ -72,6 +72,10 @@ enum ApiErrorCode {
   /// 처방 조회 처리에 실패함. 불러오기 실패로 안내한다.
   prescriptionImportFailed('PRESCRIPTION_IMPORT_FAILED'),
 
+  /// 저장된 처방이 없거나 내 처방이 아님(상세, 삭제). 간편인증을 다시 저장해 id가 바뀐 경우도 여기에 해당.
+  /// 목록을 새로 읽는다.
+  prescriptionNotFound('PRESCRIPTION_NOT_FOUND'),
+
   /// 이메일 인증번호를 요청하지 않음. 인증번호 발송부터 진행한다.
   emailCodeNotRequested('EMAIL_CODE_NOT_REQUESTED'),
 

@@ -29,6 +29,7 @@ class PrescriptionImportDraft {
     this.started,
     this.results = const [],
     this.manual = false,
+    this.saved,
   });
 
   /// 가입 직후 05에서 왔으면 true, 05-M 처방 추가에서 왔으면 false.
@@ -44,6 +45,9 @@ class PrescriptionImportDraft {
 
   /// 촬영 또는 직접 입력으로 만든 처방을 09에 올렸으면 true. 09 문구와 다음 화면(09-D)이 달라진다.
   final bool manual;
+
+  /// 09에서 서버에 저장을 마친 뒤 10 촬영 안내에 보일 건수. 저장하면 불러온 값은 모두 버리고 이것만 남긴다.
+  final ({int prescriptions, int drugs})? saved;
 
   PrescriptionImportDraft copyWith({
     EasyAuthApp? app,
@@ -114,6 +118,12 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
   );
 
   /// 09-B 「빼기」. 약이 하나도 안 남은 처방은 목록에서도 뺀다.
+  /// 저장할 때 보내는 원본 값은 약마다 붙어 있어 함께 빠진다(#99).
+  ///
+  /// 빼기는 「이번 저장에 안 넣기」다(12/5 지호). 서버에 이미 있는 처방을 지우는 버튼이 아니다.
+  /// 촬영, 직접 입력 처방은 서버가 추가만 하니 이 뜻 그대로 동작한다.
+  /// 간편인증은 서버가 최근 1년치를 통째로 바꾸므로, 일부만 빼고 저장하면 뺀 처방은 서버에서도
+  /// 없어진다. 이 차이는 아직 남아 있다(devlog 2026-12-02 「열린 질문」).
   void removeDrug(String prescriptionId, int index) {
     state = state.copyWith(
       results: [
@@ -121,47 +131,20 @@ class PrescriptionImportFlow extends Notifier<PrescriptionImportDraft> {
           if (item.id != prescriptionId)
             item
           else if (item.drugs.length > 1)
-            Prescription(
-              id: item.id,
-              source: item.source,
-              date: item.date,
-              pharmacyName: item.pharmacyName,
-              clinicName: item.clinicName,
-              drugs: [...item.drugs]..removeAt(index),
-            ),
+            item.withDrugs([...item.drugs]..removeAt(index)),
       ],
     );
   }
 
+  /// 09 저장에 성공했다. 불러온 값(원본 포함)은 버리고 10에 보일 건수만 남긴다.
+  /// 저장이 끝난 처방 원본은 서버에 있다. 10은 건수만 쓰니 앱이 원본을 더 들고 있을 이유가 없다.
+  void saved(List<Prescription> saved) => state = PrescriptionImportDraft(
+    fromOnboarding: state.fromOnboarding,
+    saved: (
+      prescriptions: saved.length,
+      drugs: saved.fold(0, (sum, item) => sum + item.drugs.length),
+    ),
+  );
+
   void clear() => state = const PrescriptionImportDraft();
-}
-
-/// 이번 실행에서 불러와 확인한 처방. 서버 저장 API가 없어 앱이 켜져 있는 동안만 보인다.
-// TODO(api): 처방 저장 API(#55, #46)가 생기면 09에서 서버로 보내고 이 저장소는 없앤다.
-final sessionPrescriptionsProvider =
-    NotifierProvider<SessionPrescriptions, List<Prescription>>(
-      SessionPrescriptions.new,
-    );
-
-class SessionPrescriptions extends Notifier<List<Prescription>> {
-  @override
-  List<Prescription> build() {
-    ref.watch(sessionProvider);
-    return const [];
-  }
-
-  /// 같은 날 같은 약국의 간편인증 처방은 새로 불러온 것으로 바꾼다. 최신순으로 둔다.
-  /// 직접 입력은 약국이 없어 같은 날 여러 번 등록해도 서로 바꾸지 않는다.
-  void addAll(List<Prescription> items) {
-    bool same(Prescription a, Prescription b) =>
-        a.source == PrescriptionSource.easyAuth &&
-        b.source == PrescriptionSource.easyAuth &&
-        a.date != null &&
-        b.date != null &&
-        a.date == b.date &&
-        a.pharmacyName == b.pharmacyName;
-    final kept = state.where((old) => !items.any((item) => same(old, item)));
-    state = [...items, ...kept]
-      ..sort((a, b) => comparePrescriptionDates(a.date, b.date));
-  }
 }
