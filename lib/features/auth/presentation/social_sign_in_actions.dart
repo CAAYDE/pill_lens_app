@@ -13,7 +13,7 @@ import 'social_sign_in_service.dart';
 const _retryLabel = '다시 시도';
 const _notFinished = '로그인을 마치지 못했어요';
 
-/// 카카오, 네이버 버튼에서 부른다. 01 시작과 1-1-4a 로그인 시트가 같이 쓴다.
+/// 카카오, 네이버 버튼에서 부른다. 02-E 로그인 화면과 01-b 다시 시도 안내가 쓴다.
 Future<void> startSocialSignIn(
   BuildContext context,
   WidgetRef ref,

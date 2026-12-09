@@ -6,6 +6,7 @@ import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
 import 'package:pilllens/app/router.dart';
 import 'package:pilllens/core/network/api_error.dart';
+import 'package:pilllens/core/widgets/number_keypad.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
 import 'package:pilllens/features/mypage/presentation/my_page.dart';
 import 'package:pilllens/features/prescription/data/prescription_json.dart';
@@ -14,6 +15,7 @@ import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_flow.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_identity_page.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
+import 'package:pilllens/features/prescription/presentation/easy_auth/identity_number_field.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -167,16 +169,37 @@ Future<void> _openIdentityFromMyPage(WidgetTester tester) async {
   expect(find.byType(EasyAuthIdentityPage), findsOneWidget);
 }
 
+/// 보안 키패드에서 숫자를 누른다. 뒷자리는 섞여 있어서 글자가 아니라 키로 찾는다.
+Future<void> _typeKeypad(WidgetTester tester, String digits) async {
+  for (final digit in digits.split('')) {
+    await tester.tap(find.byKey(NumberKeypad.digitKey(int.parse(digit))));
+    await tester.pump();
+  }
+}
+
+/// 주민번호 칸을 눌러 키패드를 연다.
+Future<void> _openKeypad(WidgetTester tester, Key box) async {
+  await _tap(tester, find.byKey(box));
+  await tester.pumpAndSettle();
+}
+
+Finder _inBox(Key box, Finder finder) =>
+    find.descendant(of: find.byKey(box), matching: finder);
+
+bool _cursorIn(Key box) => _inBox(
+  box,
+  find.byKey(IdentityNumberField.cursorKey),
+).evaluate().isNotEmpty;
+
 Future<void> _fillIdentity(
   WidgetTester tester, {
   String phone = '010-1234-5678',
 }) async {
   await _fill(tester, '이름', '테스트');
   await _fill(tester, '휴대폰 번호', phone);
-  await tester.enterText(find.widgetWithText(TextField, '앞 6자리'), '900101');
-  await tester.pump();
-  await tester.enterText(find.widgetWithText(TextField, '뒤 7자리'), '1234567');
-  await tester.pump();
+  await _openKeypad(tester, IdentityNumberField.frontKey);
+  await _typeKeypad(tester, '9001011234567');
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -303,23 +326,212 @@ void main() {
     expect(repository.startCount, 0);
   });
 
-  testWidgets('주민번호는 앞 6자리를 채우면 뒷자리로 넘어가고 뒷자리만 가린다', (tester) async {
-    await _pumpApp(tester);
+  testWidgets('주민번호는 보안 키패드로만 받고, 앞 6자리를 채우면 뒷칸으로, '
+      '뒤 7자리를 채우면 키패드가 닫힌다', (tester) async {
+    final repository = await _pumpApp(tester);
     await _openIdentityFromMyPage(tester);
-    final front = find.widgetWithText(TextField, '앞 6자리');
-    final back = find.widgetWithText(TextField, '뒤 7자리');
+    await _fill(tester, '이름', '테스트');
+    await _fill(tester, '휴대폰 번호', '010-1234-5678');
 
-    // 숫자가 아닌 글자와 넘치는 자리는 받지 않는다.
-    await tester.enterText(front, '90-01-01-99');
-    await tester.pump();
-    expect(tester.widget<TextField>(front).controller!.text, '900101');
-    expect(tester.widget<TextField>(front).obscureText, isFalse);
-    expect(tester.widget<TextField>(back).obscureText, isTrue);
-    expect(tester.widget<TextField>(back).focusNode!.hasFocus, isTrue);
+    // 주민번호 칸은 텍스트 필드가 아니라서 시스템 키보드, 복사, 붙여넣기가 없다.
+    expect(find.widgetWithText(TextField, '앞 6자리'), findsNothing);
+    expect(find.widgetWithText(TextField, '뒤 7자리'), findsNothing);
+    expect(find.byType(NumberKeypad), findsNothing);
+
+    await _openKeypad(tester, IdentityNumberField.frontKey);
+    expect(find.byType(NumberKeypad), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    // 키패드가 떠 있는 동안은 아래 버튼 대신 키패드가 보인다.
+    expect(find.text('인증 요청 보내기'), findsNothing);
+    // 앞자리 키패드는 섞지 않고 가짜 눌림도 없다.
+    var keypad = tester.widget<NumberKeypad>(find.byType(NumberKeypad));
+    expect(keypad.shuffle, isFalse);
+    expect(keypad.decoyPress, isFalse);
+    // 주민번호 칸이 키패드 위로 보인다.
+    expect(
+      tester.getBottomLeft(find.byKey(IdentityNumberField.backKey)).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(NumberKeypad)).dy),
+    );
+
+    await _typeKeypad(tester, '900101');
+    expect(
+      _inBox(IdentityNumberField.frontKey, find.text('900101')),
+      findsOneWidget,
+    );
+    expect(_cursorIn(IdentityNumberField.backKey), isTrue);
+    keypad = tester.widget<NumberKeypad>(find.byType(NumberKeypad));
+    expect(keypad.shuffle, isTrue);
+    expect(keypad.decoyPress, isTrue);
+
+    await _typeKeypad(tester, '123');
+    // 뒷자리는 가리고 개수만 보인다.
+    expect(
+      _inBox(IdentityNumberField.backKey, find.text('•••')),
+      findsOneWidget,
+    );
+    await _typeKeypad(tester, '4567');
+    await tester.pumpAndSettle();
+    expect(find.byType(NumberKeypad), findsNothing);
+    expect(
+      _inBox(IdentityNumberField.backKey, find.text('•••••••')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('보기'));
     await tester.pump();
-    expect(tester.widget<TextField>(back).obscureText, isFalse);
+    expect(
+      _inBox(IdentityNumberField.backKey, find.text('1234567')),
+      findsOneWidget,
+    );
+
+    await _tap(tester, find.text('인증 요청 보내기'));
+    expect(repository.lastIdentity, '9001011234567');
+  });
+
+  testWidgets('자리가 차면 더 받지 않고, 뒷칸이 빈 채로 지우면 앞칸 끝으로 간다', (tester) async {
+    await _pumpApp(tester);
+    await _openIdentityFromMyPage(tester);
+    await _openKeypad(tester, IdentityNumberField.frontKey);
+    await _typeKeypad(tester, '900101');
+    expect(_cursorIn(IdentityNumberField.backKey), isTrue);
+
+    await tester.tap(find.byKey(NumberKeypad.backspaceKey));
+    await tester.pump();
+    expect(_cursorIn(IdentityNumberField.frontKey), isTrue);
+    // 앞칸 글자는 그대로.
+    expect(
+      _inBox(IdentityNumberField.frontKey, find.text('900101')),
+      findsOneWidget,
+    );
+
+    // 앞칸에 그대로 있으면서 더 누르면 무시한다.
+    await _typeKeypad(tester, '5');
+    expect(
+      _inBox(IdentityNumberField.frontKey, find.text('900101')),
+      findsOneWidget,
+    );
+    expect(_cursorIn(IdentityNumberField.frontKey), isTrue);
+
+    await tester.tap(find.byKey(NumberKeypad.backspaceKey));
+    await tester.pump();
+    expect(
+      _inBox(IdentityNumberField.frontKey, find.text('90010')),
+      findsOneWidget,
+    );
+    await _typeKeypad(tester, '2');
+    expect(
+      _inBox(IdentityNumberField.frontKey, find.text('900102')),
+      findsOneWidget,
+    );
+    expect(_cursorIn(IdentityNumberField.backKey), isTrue);
+
+    // 뒷칸도 7자리가 차면 닫히고, 다시 열어 눌러도 늘지 않는다.
+    await _typeKeypad(tester, '1234567');
+    await tester.pumpAndSettle();
+    await _openKeypad(tester, IdentityNumberField.backKey);
+    await _typeKeypad(tester, '8');
+    expect(
+      _inBox(IdentityNumberField.backKey, find.text('•••••••')),
+      findsOneWidget,
+    );
+
+    // 전체 지우기는 키패드가 붙은 칸만 지운다.
+    await tester.tap(find.byKey(NumberKeypad.clearKey));
+    await tester.pump();
+    expect(
+      _inBox(IdentityNumberField.backKey, find.text('뒤 7자리')),
+      findsOneWidget,
+    );
+    expect(
+      _inBox(IdentityNumberField.frontKey, find.text('900102')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('뒷자리 키패드는 열 때만 다시 섞고 누를 때는 그대로다', (tester) async {
+    await _pumpApp(tester);
+    await _openIdentityFromMyPage(tester);
+    await _openKeypad(tester, IdentityNumberField.backKey);
+    Key? keypadKey() =>
+        tester.widget<NumberKeypad>(find.byType(NumberKeypad)).key;
+    final opened = keypadKey();
+    final element = tester.element(find.byType(NumberKeypad));
+
+    await _typeKeypad(tester, '12');
+    expect(keypadKey(), opened);
+    // 같은 위젯 상태가 이어진다(섞인 배열이 그대로).
+    expect(tester.element(find.byType(NumberKeypad)), same(element));
+
+    // 이미 열린 칸을 다시 눌러도 그대로.
+    await _tap(tester, find.byKey(IdentityNumberField.backKey));
+    expect(keypadKey(), opened);
+
+    await _tap(tester, find.text('닫기'));
+    expect(find.byType(NumberKeypad), findsNothing);
+    await _openKeypad(tester, IdentityNumberField.backKey);
+    expect(keypadKey(), isNot(opened));
+  });
+
+  testWidgets('닫기, 칸 바깥 누르기, 뒤로 가기는 화면을 나가지 않고 키패드만 닫는다', (tester) async {
+    await _pumpApp(tester);
+    await _openIdentityFromMyPage(tester);
+
+    await _openKeypad(tester, IdentityNumberField.frontKey);
+    await _tap(tester, find.text('닫기'));
+    expect(find.byType(NumberKeypad), findsNothing);
+    expect(find.text('인증 요청 보내기'), findsOneWidget);
+
+    await _openKeypad(tester, IdentityNumberField.frontKey);
+    await _tap(tester, find.text('본인 정보를 입력해 주세요'));
+    expect(find.byType(NumberKeypad), findsNothing);
+    expect(find.byType(EasyAuthIdentityPage), findsOneWidget);
+
+    await _openKeypad(tester, IdentityNumberField.backKey);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(NumberKeypad), findsNothing);
+    expect(find.byType(EasyAuthIdentityPage), findsOneWidget);
+
+    // 키패드가 닫혀 있으면 뒤로 가기로 화면을 나간다.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(EasyAuthIdentityPage), findsNothing);
+  });
+
+  testWidgets('휴대폰 번호에서 다음을 누르면 앞자리 키패드가 열린다', (tester) async {
+    await _pumpApp(tester);
+    await _openIdentityFromMyPage(tester);
+    await _fill(tester, '휴대폰 번호', '010-1234-5678');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(find.byType(NumberKeypad), findsOneWidget);
+    expect(_cursorIn(IdentityNumberField.frontKey), isTrue);
+  });
+
+  testWidgets('화면 낭독기는 뒷자리 값 대신 입력한 개수만 읽는다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpApp(tester);
+    await _openIdentityFromMyPage(tester);
+    await _openKeypad(tester, IdentityNumberField.frontKey);
+    await _typeKeypad(tester, '900101123');
+
+    expect(
+      tester.getSemantics(find.byKey(IdentityNumberField.backKey)),
+      isSemantics(
+        label: '주민등록번호 뒤 7자리',
+        value: '뒤 7자리 중 3자리 입력됨',
+        isTextField: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.byKey(IdentityNumberField.frontKey)),
+      isSemantics(label: '주민등록번호 앞 6자리', value: '900101'),
+    );
+    // 키는 숫자로 읽는다.
+    expect(find.bySemanticsLabel(RegExp(r'^7$')), findsOneWidget);
+    // 뒷자리 숫자는 어디에도 읽히지 않는다.
+    expect(find.bySemanticsLabel(RegExp('123')), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('뒷자리가 7자리가 아니면 요청을 보내지 않는다', (tester) async {
@@ -327,9 +539,9 @@ void main() {
     await _openIdentityFromMyPage(tester);
     await _fill(tester, '이름', '테스트');
     await _fill(tester, '휴대폰 번호', '010-1234-5678');
-    await tester.enterText(find.widgetWithText(TextField, '앞 6자리'), '900101');
-    await tester.enterText(find.widgetWithText(TextField, '뒤 7자리'), '123');
-    await tester.pump();
+    await _openKeypad(tester, IdentityNumberField.frontKey);
+    await _typeKeypad(tester, '900101123');
+    await _tap(tester, find.text('닫기'));
     await _tap(tester, find.text('인증 요청 보내기'));
 
     expect(find.text(invalidIdentityMessage), findsOneWidget);

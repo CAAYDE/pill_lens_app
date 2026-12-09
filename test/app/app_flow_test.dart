@@ -5,8 +5,12 @@ import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
 import 'package:pilllens/core/network/api_error.dart';
 import 'package:pilllens/features/auth/presentation/email/email_code_page.dart';
-import 'package:pilllens/features/auth/presentation/email/email_login_page.dart';
+import 'package:pilllens/core/storage/app_prefs.dart';
+import 'package:pilllens/features/auth/domain/auth_models.dart';
+import 'package:pilllens/features/auth/presentation/login_page.dart';
 import 'package:pilllens/features/auth/presentation/profile_setup_view.dart';
+import 'package:pilllens/features/auth/presentation/signup_terms_page.dart';
+import 'package:pilllens/features/auth/presentation/widgets/social_login_buttons.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
 import 'package:pilllens/features/onboarding/presentation/start_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_import_choice_page.dart';
@@ -76,8 +80,29 @@ Future<void> _fill(WidgetTester tester, String label, String text) =>
       text,
     );
 
+/// 같은 문구가 제목에도 있는 버튼(「로그인」 등)은 버튼으로 찾아 누른다.
+Future<void> _tapButton(WidgetTester tester, String label) async {
+  final button = find.widgetWithText(FilledButton, label);
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+FilledButton _button(WidgetTester tester, String label) =>
+    tester.widget<FilledButton>(find.widgetWithText(FilledButton, label));
+
+/// 01 시작 → 「시작하기」 → 02-E 로그인.
+Future<void> _openLogin(WidgetTester tester) async {
+  await _tapText(tester, '시작하기');
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openEmailSignup(WidgetTester tester) async {
-  await _tapText(tester, '이메일로 시작하기');
+  await _openLogin(tester);
+  await _tapText(tester, '이메일로 회원가입');
+  await tester.pumpAndSettle();
   await _fill(tester, '이메일 주소', 'haneul@email.com');
   await _fill(tester, '비밀번호', _password);
   await tester.pump();
@@ -94,10 +119,22 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
   });
 
-  testWidgets('시작 화면에 둘러보기가 없고 약관 동의 안내가 있다 (01)', (tester) async {
+  testWidgets('시작 화면은 시작하기만 있고 누르면 로그인으로 간다 (01)', (tester) async {
     await _pumpApp(tester);
+    expect(find.text('촬영 한번으로 알약 검색'), findsOneWidget);
     expect(find.text('가입 없이 둘러보기'), findsNothing);
-    expect(find.textContaining('동의한 것으로 봐요'), findsOneWidget);
+    // 동의는 가입 마지막 약관 동의 단계에서 받는다.
+    expect(find.textContaining('동의한 것으로 봐요'), findsNothing);
+    expect(find.byType(KakaoLoginButton), findsNothing);
+
+    await _openLogin(tester);
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(KakaoLoginButton), findsOneWidget);
+    expect(find.byType(NaverLoginButton), findsOneWidget);
+    expect(find.text('비밀번호 찾기'), findsOneWidget);
+    expect(find.text('이메일로 회원가입'), findsOneWidget);
+    expect(find.text('최근 로그인'), findsNothing);
   });
 
   testWidgets('로그인 중 앱이 정리됐으면 시작 화면에 다시 시도 안내가 뜬다 (01-b)', (tester) async {
@@ -107,20 +144,32 @@ void main() {
     expect(find.text('다시 시도'), findsOneWidget);
   });
 
-  testWidgets('지난번 로그인 방법을 표시한다 (01-a)', (tester) async {
-    await _pumpApp(tester, prefs: {'lastLoginMethod': 'naver'});
-    expect(find.text('지난번에 이걸로 로그인했어요'), findsOneWidget);
-  });
-
-  testWidgets('약관 링크는 누른 문서의 탭으로 열린다 (00-T)', (tester) async {
-    await _pumpApp(tester);
-    await _tapText(tester, '개인정보 처리방침');
-    await tester.pumpAndSettle();
-    final chip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, '개인정보 처리방침'),
+  group('최근 로그인 배지 (01-a)', () {
+    Finder badgeOn(Finder button) => find.descendant(
+      of: find.ancestor(of: button, matching: find.byType(LastLoginBadge)),
+      matching: find.text('최근 로그인'),
     );
-    expect(chip.selected, isTrue);
-    expect(find.text('본문은 확정되면 넣어요'), findsOneWidget);
+
+    testWidgets('네이버로 로그인했으면 네이버 버튼에 붙는다', (tester) async {
+      await _pumpApp(tester, prefs: {'lastLoginMethod': 'naver'});
+      await _openLogin(tester);
+      expect(find.text('최근 로그인'), findsOneWidget);
+      expect(badgeOn(find.byType(NaverLoginButton)), findsOneWidget);
+    });
+
+    testWidgets('카카오로 로그인했으면 카카오 버튼에 붙는다', (tester) async {
+      await _pumpApp(tester, prefs: {'lastLoginMethod': 'kakao'});
+      await _openLogin(tester);
+      expect(find.text('최근 로그인'), findsOneWidget);
+      expect(badgeOn(find.byType(KakaoLoginButton)), findsOneWidget);
+    });
+
+    testWidgets('이메일로 로그인했으면 로그인 버튼에 붙는다', (tester) async {
+      await _pumpApp(tester, prefs: {'lastLoginMethod': 'email'});
+      await _openLogin(tester);
+      expect(find.text('최근 로그인'), findsOneWidget);
+      expect(badgeOn(find.widgetWithText(FilledButton, '로그인')), findsOneWidget);
+    });
   });
 
   testWidgets('프로필 설정은 이름이 비면 버튼이 꺼진다 (04)', (tester) async {
@@ -160,7 +209,18 @@ void main() {
 
       await tester.enterText(find.byType(TextField), '하늘');
       await tester.pump();
-      await _tapText(tester, '저장하고 서비스 연동하기');
+      await _tapButton(tester, '다음');
+      expect(find.byType(SignupTermsView), findsOneWidget);
+
+      // 필수 항목을 모두 체크하기 전에는 가입 버튼이 꺼져 있고 가입을 부르지 않는다.
+      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
+      await _tapText(tester, '이용약관 (필수)');
+      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
+      await _tapText(tester, '개인정보 처리방침 (필수)');
+      expect(_button(tester, '동의하고 가입하기').onPressed, isNotNull);
+      expect(repository.lastSignup, isNull);
+
+      await _tapButton(tester, '동의하고 가입하기');
       await tester.pumpAndSettle();
 
       expect(find.byType(PrescriptionImportChoicePage), findsOneWidget);
@@ -179,7 +239,9 @@ void main() {
 
     testWidgets('형식이 틀리면 서버에 보내지 않고 알려 준다', (tester) async {
       await _pumpApp(tester);
-      await _tapText(tester, '이메일로 시작하기');
+      await _openLogin(tester);
+      await _tapText(tester, '이메일로 회원가입');
+      await tester.pumpAndSettle();
       await _fill(tester, '이메일 주소', 'haneul');
       await _fill(tester, '비밀번호', 'short');
       await tester.pump();
@@ -191,7 +253,7 @@ void main() {
       expect(find.byType(EmailCodePage), findsNothing);
     });
 
-    testWidgets('이미 가입된 이메일이면 로그인으로 이메일을 넘긴다 (02-D-1)', (tester) async {
+    testWidgets('이미 가입된 이메일이면 로그인 화면으로 돌아가 이메일을 채운다 (02-D-1)', (tester) async {
       final repository = await _pumpApp(tester);
       repository.sendCodeError = apiError(ApiErrorCode.authEmailAlreadyExists);
 
@@ -201,7 +263,7 @@ void main() {
 
       await _tapText(tester, '이 이메일로 로그인하기');
       await tester.pumpAndSettle();
-      expect(find.byType(EmailLoginPage), findsOneWidget);
+      expect(find.byType(LoginPage), findsOneWidget);
       expect(find.text('haneul@email.com'), findsOneWidget);
     });
 
@@ -226,31 +288,119 @@ void main() {
       await _tapText(tester, '인증하고 다음으로');
       await tester.enterText(find.byType(TextField), '하늘');
       await tester.pump();
-      await _tapText(tester, '저장하고 서비스 연동하기');
+      await _tapButton(tester, '다음');
+      await _tapText(tester, '모두 동의');
+      await _tapButton(tester, '동의하고 가입하기');
       await tester.pumpAndSettle();
 
-      expect(find.byType(StartPage), findsOneWidget);
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+  });
+
+  group('소셜 가입', () {
+    testWidgets('신규면 프로필, 약관 동의를 거쳐 가입하고 05로 간다', (tester) async {
+      final repository = await _pumpApp(tester);
+      repository.socialResult = const SocialSignupRequired(
+        signupToken: 'signup',
+        suggestedName: '하늘',
+      );
+
+      await _openLogin(tester);
+      await _tapText(tester, '카카오 로그인');
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileSetupView), findsOneWidget);
+      expect(find.text('하늘'), findsOneWidget);
+
+      await _tapButton(tester, '다음');
+      await tester.pumpAndSettle();
+      expect(find.byType(SignupTermsView), findsOneWidget);
+      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
+
+      // 모두 동의는 다시 누르면 모두 풀린다.
+      await _tapText(tester, '모두 동의');
+      expect(_button(tester, '동의하고 가입하기').onPressed, isNotNull);
+      await _tapText(tester, '모두 동의');
+      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
+      await _tapText(tester, '모두 동의');
+      expect(repository.lastSocialSignup, isNull);
+
+      await _tapButton(tester, '동의하고 가입하기');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PrescriptionImportChoicePage), findsOneWidget);
+      expect(repository.lastSocialSignup, {'token': 'signup', 'name': '하늘'});
+      final context = tester.element(find.byType(PrescriptionImportChoicePage));
+      final prefs = ProviderScope.containerOf(context).read(appPrefsProvider);
+      expect(prefs.lastLoginMethod, LoginMethod.kakao);
+    });
+
+    testWidgets('약관 보기는 누른 문서의 탭으로 열린다 (00-T)', (tester) async {
+      final repository = await _pumpApp(tester);
+      repository.socialResult = const SocialSignupRequired(
+        signupToken: 'signup',
+        suggestedName: '하늘',
+      );
+      await _openLogin(tester);
+      await _tapText(tester, '네이버 로그인');
+      await tester.pumpAndSettle();
+      await _tapButton(tester, '다음');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('보기').last);
+      await tester.pumpAndSettle();
+      final chip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, '개인정보 처리방침'),
+      );
+      expect(chip.selected, isTrue);
+      expect(find.text('본문은 확정되면 넣어요'), findsOneWidget);
+    });
+
+    testWidgets('가입 토큰이 만료되면 로그인 화면으로 돌아간다', (tester) async {
+      final repository = await _pumpApp(tester);
+      repository
+        ..socialResult = const SocialSignupRequired(signupToken: 'signup')
+        ..socialSignupError = apiError(ApiErrorCode.authInvalidSignupToken);
+      await _openLogin(tester);
+      await _tapText(tester, '카카오 로그인');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '하늘');
+      await tester.pump();
+      await _tapButton(tester, '다음');
+      await tester.pumpAndSettle();
+      await _tapText(tester, '모두 동의');
+      await _tapButton(tester, '동의하고 가입하기');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+
+    testWidgets('이미 가입한 계정이면 바로 홈으로 간다', (tester) async {
+      await _pumpApp(tester);
+      await _openLogin(tester);
+      await _tapText(tester, '카카오 로그인');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomePage), findsOneWidget);
     });
   });
 
   group('이메일 로그인과 재설정', () {
-    Future<void> openLogin(WidgetTester tester) async {
-      await _tapText(tester, '이메일로 시작하기');
-      await _tapText(tester, '이미 계정이 있으면 로그인');
-      await tester.pumpAndSettle();
-    }
+    Future<void> openLogin(WidgetTester tester) => _openLogin(tester);
 
     testWidgets('로그인하면 홈으로 간다', (tester) async {
       await _pumpApp(tester);
       await openLogin(tester);
 
-      await _fill(tester, '이메일 주소', 'haneul@email.com');
+      await _fill(tester, '이메일', 'haneul@email.com');
       await _fill(tester, '비밀번호', _password);
       await tester.pump();
-      await _tapText(tester, '로그인');
+      await _tapButton(tester, '로그인');
       await tester.pumpAndSettle();
 
       expect(find.byType(HomePage), findsOneWidget);
+      final context = tester.element(find.byType(HomePage));
+      final prefs = ProviderScope.containerOf(context).read(appPrefsProvider);
+      expect(prefs.lastLoginMethod, LoginMethod.email);
     });
 
     testWidgets('실패하면 어느 쪽이 틀렸는지 구분하지 않고 알려 준다 (02-E-1)', (tester) async {
@@ -258,13 +408,13 @@ void main() {
       repository.loginError = apiError(ApiErrorCode.authInvalidCredentials);
       await openLogin(tester);
 
-      await _fill(tester, '이메일 주소', 'haneul@email.com');
+      await _fill(tester, '이메일', 'haneul@email.com');
       await _fill(tester, '비밀번호', _password);
       await tester.pump();
-      await _tapText(tester, '로그인');
+      await _tapButton(tester, '로그인');
 
       expect(find.text('이메일 또는 비밀번호가 맞지 않아요.'), findsOneWidget);
-      expect(find.byType(EmailLoginPage), findsOneWidget);
+      expect(find.byType(LoginPage), findsOneWidget);
     });
 
     Future<void> openNewPassword(WidgetTester tester) async {
