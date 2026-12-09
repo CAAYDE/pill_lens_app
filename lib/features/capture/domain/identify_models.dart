@@ -96,7 +96,8 @@ class DetectedPill {
   final IdentifyVerdict verdict;
 
   /// 처방 안의 후보, 닮은 순. 카탈로그에 없는 후보(drug null)는 이미 뺐다.
-  /// `outsideCandidates`(처방 밖 후보)는 #87 Q2 결정 전이라 받지 않는다.
+  /// `outsideCandidates`(처방 밖 후보)는 받지 않는다. 처방 밖 약은 처방 없이 다시 식별해서
+  /// AI 판정을 받는다(identify_with_fallback.dart, 12/9).
   final List<CandidateDrug> candidates;
 
   /// 안전 규칙 1, 3: 확정은 후보가 실제로 있을 때만, 다후보는 하나로 단정하지 않는다.
