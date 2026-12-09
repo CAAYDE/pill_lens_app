@@ -397,14 +397,16 @@ class _RemovableDrugRow extends StatelessWidget {
               ],
             ),
           ),
-          // 테두리 없이 꽉 찬 빨강(#B42318, 11/25). 주황은 DUR 전용이라 쓰지 않는다.
-          FilledButton.icon(
+          // 빨강(#B42318)은 테두리와 글자에만, 바탕은 흰색(12/9 지호).
+          // 주황은 DUR 전용이라 쓰지 않는다.
+          OutlinedButton.icon(
             onPressed: onRemove,
-            style: FilledButton.styleFrom(
+            style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              backgroundColor: AppColors.error,
-              foregroundColor: AppColors.onBrand,
+              backgroundColor: AppColors.bgSurface,
+              foregroundColor: AppColors.error,
+              side: const BorderSide(color: AppColors.error),
               textStyle: buttonText,
             ),
             icon: const Icon(Icons.delete_outline, size: 18),
