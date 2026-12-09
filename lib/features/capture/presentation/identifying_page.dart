@@ -14,6 +14,7 @@ import '../../../core/network/api_error.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../domain/identify_models.dart';
+import '../domain/identify_with_fallback.dart';
 import '../../prescription/presentation/prescription_providers.dart';
 import 'capture_providers.dart';
 import 'widgets/capture_layout.dart';
@@ -111,9 +112,11 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
     if (!mounted) return;
     final IdentifyResult result;
     try {
-      result = await ref
-          .read(identifyRepositoryProvider)
-          .identify(photo, candidates: codes);
+      result = await identifyWithFallback(
+        ref.read(identifyRepositoryProvider),
+        photo,
+        candidates: codes,
+      );
     } on ApiException catch (error) {
       _fail(_apiFailure(error));
       return;
