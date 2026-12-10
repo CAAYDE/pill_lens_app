@@ -127,6 +127,7 @@ class MemoryPrescriptionRepository implements PrescriptionRepository {
   /// 값을 넣으면 그 호출이 이 예외로 실패한다.
   ApiException? listError;
   ApiException? saveError;
+  ApiException? deleteError;
 
   /// 값을 넣으면 저장이 이 Future가 끝날 때까지 기다린다(저장 중 화면 확인용).
   Completer<void>? saveGate;
@@ -193,6 +194,7 @@ class MemoryPrescriptionRepository implements PrescriptionRepository {
 
   @override
   Future<void> deletePrescription(String id) async {
+    if (deleteError != null) throw deleteError!;
     final before = _items.length;
     _items.removeWhere((e) => e.prescription.id == id);
     if (_items.length == before) {

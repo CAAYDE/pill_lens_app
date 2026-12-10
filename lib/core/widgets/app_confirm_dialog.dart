@@ -6,10 +6,12 @@ import '../../app/theme/app_colors.dart';
 ///
 /// [destructive]는 되돌릴 수 없는 행동일 때 켠다. 확인 버튼이 회색으로 바뀐다.
 /// [message]가 없으면 제목만 보인다.
+/// [content]는 설명 아래, 버튼 위에 넣는다. 무엇을 지우는지 보여 줄 때 쓴다(1-2-g 처방 요약, 12/11).
 Future<bool> showAppConfirmDialog(
   BuildContext context, {
   required String title,
   String? message,
+  Widget? content,
   required String confirmLabel,
   String cancelLabel = '취소',
   bool destructive = false,
@@ -20,6 +22,7 @@ Future<bool> showAppConfirmDialog(
     builder: (context) => _AppConfirmDialog(
       title: title,
       message: message,
+      content: content,
       confirmLabel: confirmLabel,
       cancelLabel: cancelLabel,
       destructive: destructive,
@@ -32,6 +35,7 @@ class _AppConfirmDialog extends StatelessWidget {
   const _AppConfirmDialog({
     required this.title,
     required this.message,
+    required this.content,
     required this.confirmLabel,
     required this.cancelLabel,
     required this.destructive,
@@ -42,6 +46,7 @@ class _AppConfirmDialog extends StatelessWidget {
 
   final String title;
   final String? message;
+  final Widget? content;
   final String confirmLabel;
   final String cancelLabel;
   final bool destructive;
@@ -71,6 +76,10 @@ class _AppConfirmDialog extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
+              ],
+              if (content case final content?) ...[
+                const SizedBox(height: AppSpacing.s16),
+                content,
               ],
               const SizedBox(height: AppSpacing.s24),
               Row(
