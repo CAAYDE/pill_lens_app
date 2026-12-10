@@ -49,10 +49,12 @@ bool _isSameDay(DateTime? a, DateTime? b) =>
 
 /// 09에 올라온 처방([entered])에서 이미 저장된 처방([registered])과 겹치는 약을 찾는다(12/9 회의).
 ///
-/// 겹친다 = 날짜가 같은 날이고 같은 약([isSameDrug]). 날짜를 모르면 비교하지 않는다.
-/// 직접 입력은 날짜가 등록한 날이라 같은 날 다시 넣은 약만 걸린다.
-/// 간편인증은 저장할 때 서버가 최근 1년 간편인증 처방을 통째로 바꾸므로(#99) 간편인증끼리는
-/// 비교하지 않고 촬영, 직접 입력 처방과만 비교한다.
+/// 겹친다 = 같은 약([isSameDrug])이고,
+/// - 조제일이 있는 처방(촬영 등)은 같은 날 처방에 있을 때
+/// - 조제일이 없는 처방(직접 입력, 날짜는 등록일)은 날짜와 상관없이 이미 있을 때(12/10 지호, 서버 #55 초안
+///   「조제일이 없는 약은 같은 약이 있으면 물어봄」과 같음)
+/// 간편인증으로 불러온 처방은 09에서 이 비교를 부르지 않는다(12/10 지호, 사용자가 09에서 직접 뺌).
+/// 함수 안에서도 간편인증끼리는 비교하지 않는다(서버가 1년치를 통째로 바꿔 저장, #99).
 List<DuplicateDrug> findDuplicateDrugs(
   List<Prescription> entered, {
   required List<Prescription> registered,
@@ -61,7 +63,8 @@ List<DuplicateDrug> findDuplicateDrugs(
   for (final (pIndex, prescription) in entered.indexed) {
     final candidates = registered.where(
       (other) =>
-          _isSameDay(prescription.date, other.date) &&
+          (!prescription.hasPrescribedDate ||
+              _isSameDay(prescription.date, other.date)) &&
           !(prescription.source == PrescriptionSource.easyAuth &&
               other.source == PrescriptionSource.easyAuth),
     );

@@ -818,7 +818,7 @@ void main() {
       expect(prescriptions.saveRequests, hasLength(2));
     });
 
-    group('09-E 이미 추가된 약 (12/9 회의)', () {
+    group('09-E는 간편인증에서 띄우지 않음 (12/10)', () {
       // 같은 날(10월 2일) 처방전 촬영으로 텔미텐션을 이미 등록해 둔 사람.
       MemoryPrescriptionRepository withPhoto() => MemoryPrescriptionRepository([
         Prescription(
@@ -833,46 +833,22 @@ void main() {
         ),
       ]);
 
-      testWidgets('빼고 저장하기를 누르면 겹친 약만 빼고 보낸다', (tester) async {
+      testWidgets('간편인증은 이미 있는 약이 있어도 묻지 않고 그대로 보낸다 (12/10 지호)', (
+        tester,
+      ) async {
         final prescriptions = withPhoto();
         await _pumpApp(tester, prescriptions: prescriptions);
         await importToReview(tester);
         await _tap(tester, find.text('확인하고 다음으로'));
         await tester.pumpAndSettle();
 
-        expect(find.text('이미 추가된 약이 있어요'), findsOneWidget);
-        await _tap(
-          tester,
-          find.descendant(
-            of: find.byType(Dialog),
-            matching: find.text('빼고 저장하기'),
-          ),
-        );
-        await tester.pumpAndSettle();
-
+        expect(find.text('이미 추가된 약이 있어요'), findsNothing);
         final sent = prescriptions.saveRequests.single;
-        expect(sent, hasLength(2));
         expect((sent.first['drugs']! as List).map((d) => (d as Map)['name']), [
           '모노로바정5밀리그램',
+          '텔미텐션플러스정80/12.5밀리그램',
         ]);
         expect(find.byType(MyPage), findsOneWidget);
-      });
-
-      testWidgets('취소하면 저장하지 않고 09에 남는다', (tester) async {
-        final prescriptions = withPhoto();
-        await _pumpApp(tester, prescriptions: prescriptions);
-        await importToReview(tester);
-        await _tap(tester, find.text('확인하고 다음으로'));
-        await tester.pumpAndSettle();
-        await _tap(
-          tester,
-          find.descendant(of: find.byType(Dialog), matching: find.text('취소')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.byType(ImportReviewPage), findsOneWidget);
-        expect(prescriptions.saveRequests, isEmpty);
-        expect(prescriptions.items.single.id, 'photo-1');
       });
     });
   });
