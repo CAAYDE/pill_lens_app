@@ -212,12 +212,19 @@ void main() {
       await _tapButton(tester, '다음');
       expect(find.byType(SignupTermsView), findsOneWidget);
 
-      // 필수 항목을 모두 체크하기 전에는 가입 버튼이 꺼져 있고 가입을 부르지 않는다.
-      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
-      await _tapText(tester, '이용약관 (필수)');
-      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
-      await _tapText(tester, '개인정보 처리방침 (필수)');
+      // 필수 항목이 빠진 채 누르면 이유를 보여 주고 가입은 부르지 않는다.
+      const missing = '필수 약관에 모두 동의해야 가입할 수 있어요.';
       expect(_button(tester, '동의하고 가입하기').onPressed, isNotNull);
+      expect(find.text(missing), findsNothing);
+      await _tapButton(tester, '동의하고 가입하기');
+      expect(find.text(missing), findsOneWidget);
+      await _tapText(tester, '이용약관 (필수)');
+      await _tapButton(tester, '동의하고 가입하기');
+      expect(find.text(missing), findsOneWidget);
+      expect(repository.lastSignup, isNull);
+      // 다 체크하면 문구는 저절로 사라진다.
+      await _tapText(tester, '개인정보 처리방침 (필수)');
+      expect(find.text(missing), findsNothing);
       expect(repository.lastSignup, isNull);
 
       await _tapButton(tester, '동의하고 가입하기');
@@ -314,14 +321,16 @@ void main() {
       await _tapButton(tester, '다음');
       await tester.pumpAndSettle();
       expect(find.byType(SignupTermsView), findsOneWidget);
-      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
+      const missing = '필수 약관에 모두 동의해야 가입할 수 있어요.';
 
-      // 모두 동의는 다시 누르면 모두 풀린다.
+      // 모두 동의는 다시 누르면 모두 풀리고, 풀린 채 누르면 가입하지 않는다.
       await _tapText(tester, '모두 동의');
-      expect(_button(tester, '동의하고 가입하기').onPressed, isNotNull);
       await _tapText(tester, '모두 동의');
-      expect(_button(tester, '동의하고 가입하기').onPressed, isNull);
+      await _tapButton(tester, '동의하고 가입하기');
+      expect(find.text(missing), findsOneWidget);
+      expect(repository.lastSocialSignup, isNull);
       await _tapText(tester, '모두 동의');
+      expect(find.text(missing), findsNothing);
       expect(repository.lastSocialSignup, isNull);
 
       await _tapButton(tester, '동의하고 가입하기');

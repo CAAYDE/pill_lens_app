@@ -1,7 +1,8 @@
 // 약관 동의(가입 마지막 단계). Figma 2 시안 「약관 동의, 체크 전」「약관 동의, 모두 체크」
 // 「약관 동의, 이메일과 같은 화면」(11/24).
 // 로그인 후보 2에는 01의 「시작하면 동의한 것으로 봐요」 문구가 없어서, 가입 직전에 직접 동의를 받는다.
-// 필수 항목을 모두 체크해야 「동의하고 가입하기」가 켜지고, 이 버튼에서 가입 API를 부른다.
+// 「동의하고 가입하기」는 늘 눌린다. 필수 항목이 빠졌으면 이유를 보여 주고 가입은 부르지 않는다
+// (꺼진 버튼은 왜 안 눌리는지 알려 주지 않아서, 12/10 지호). 필수를 다 체크했을 때만 가입 API를 부른다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,7 @@ import '../../../core/network/api_error.dart';
 import '../../../core/storage/app_prefs.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_error_text.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../onboarding/presentation/terms_page.dart';
@@ -122,6 +124,9 @@ class _SignupTermsViewState extends State<SignupTermsView> {
   final _agreed = <TermsTab>{};
   bool _busy = false;
 
+  /// 필수를 빼고 가입을 눌렀을 때 켜짐. 다 체크하면 저절로 사라진다.
+  bool _showMissing = false;
+
   bool get _allAgreed => _agreed.length == TermsTab.values.length;
 
   void _toggleAll() => setState(() {
@@ -137,6 +142,10 @@ class _SignupTermsViewState extends State<SignupTermsView> {
   });
 
   Future<void> _submit() async {
+    if (!_allAgreed) {
+      setState(() => _showMissing = true);
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.onAgree();
@@ -198,6 +207,9 @@ class _SignupTermsViewState extends State<SignupTermsView> {
                           ],
                         ),
                       ),
+                      // 입력 오류라서 토스트 대신 화면 안 문구로(app_toast.dart 규칙).
+                      if (_showMissing && !_allAgreed)
+                        const AppErrorText('필수 약관에 모두 동의해야 가입할 수 있어요.'),
                     ],
                   ),
                 ),
@@ -206,7 +218,7 @@ class _SignupTermsViewState extends State<SignupTermsView> {
               AppButton(
                 label: '동의하고 가입하기',
                 loading: _busy,
-                onPressed: _allAgreed ? _submit : null,
+                onPressed: _submit,
               ),
               const SizedBox(height: AppSpacing.s16),
             ],
