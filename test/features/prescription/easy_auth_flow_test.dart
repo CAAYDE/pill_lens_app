@@ -17,9 +17,11 @@ import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/identity_number_field.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 class FakeImportRepository implements PrescriptionImportRepository {
@@ -119,6 +121,9 @@ Future<FakeImportRepository> _pumpApp(
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
         prescriptionImportRepositoryProvider.overrideWithValue(repository),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           prescriptions ?? MemoryPrescriptionRepository(),
         ),

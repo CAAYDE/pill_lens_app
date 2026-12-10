@@ -16,9 +16,11 @@ import 'package:pilllens/features/onboarding/presentation/start_page.dart';
 import 'package:pilllens/features/onboarding/presentation/terms_page.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_flow.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 class _Setup {
@@ -52,6 +54,9 @@ Future<_Setup> _openMyPage(
         tokenStorageProvider.overrideWithValue(storage),
         socialSignInClientProvider.overrideWithValue(social),
         authRepositoryProvider.overrideWithValue(repository),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           MemoryPrescriptionRepository(SamplePrescriptions.imported),
         ),

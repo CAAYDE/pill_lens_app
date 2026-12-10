@@ -11,10 +11,12 @@ import 'package:pilllens/features/prescription/presentation/drug_detail_page.dar
 import 'package:pilllens/features/prescription/presentation/prescription_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_import_choice_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:pilllens/features/records/presentation/records_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 /// 로그인된 채로 홈에서 시작한다.
@@ -38,6 +40,9 @@ Future<void> _pumpApp(
         ),
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           MemoryPrescriptionRepository(
             prescriptions ?? SamplePrescriptions.imported,
@@ -67,8 +72,8 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('확인 기록'));
       expect(find.byType(RecordsPage), findsOneWidget);
 
-      // 탭으로 들어오면 촬영 기록이 먼저 보이고 아직 자리만 있다.
-      expect(find.text('촬영 기록은 준비 중이에요'), findsOneWidget);
+      // 탭으로 들어오면 촬영 기록이 먼저 보인다(기록이 없으면 2-2-e1).
+      expect(find.text('아직 촬영 기록이 없어요'), findsOneWidget);
 
       await _tap(tester, find.text('처방 내역'));
       expect(find.text('2026년 9월'), findsOneWidget);

@@ -5,10 +5,11 @@ import '../../app/theme/app_colors.dart';
 /// Figma 확인 팝업(3-2 로그아웃, 3-3 회원 탈퇴 모양). 확인을 누르면 true, 취소나 바깥을 누르면 false.
 ///
 /// [destructive]는 되돌릴 수 없는 행동일 때 켠다. 확인 버튼이 회색으로 바뀐다.
+/// [message]가 없으면 제목만 보인다.
 Future<bool> showAppConfirmDialog(
   BuildContext context, {
   required String title,
-  required String message,
+  String? message,
   required String confirmLabel,
   String cancelLabel = '취소',
   bool destructive = false,
@@ -40,7 +41,7 @@ class _AppConfirmDialog extends StatelessWidget {
   static const _cancelBorder = Color(0xFFC9CED5);
 
   final String title;
-  final String message;
+  final String? message;
   final String confirmLabel;
   final String cancelLabel;
   final bool destructive;
@@ -62,13 +63,15 @@ class _AppConfirmDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(title, style: textTheme.titleLarge),
-              const SizedBox(height: AppSpacing.s12),
-              Text(
-                message,
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+              if (message case final message?) ...[
+                const SizedBox(height: AppSpacing.s12),
+                Text(
+                  message,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: AppSpacing.s24),
               Row(
                 spacing: 10,

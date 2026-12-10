@@ -15,13 +15,17 @@ import 'package:pilllens/features/capture/domain/identify_repository.dart';
 import 'package:pilllens/features/capture/presentation/capture_page.dart';
 import 'package:pilllens/features/capture/presentation/capture_providers.dart';
 import 'package:pilllens/features/capture/presentation/identifying_page.dart';
+import 'package:pilllens/features/capture/presentation/save_record.dart';
 import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/domain/medication_record.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 /// 1x1 PNG. 화면에 그리기만 하면 돼서 형식은 상관없다.
@@ -118,6 +122,7 @@ Future<ProviderContainer> _pumpApp(
   WidgetTester tester,
   _FakeIdentify identify, {
   MemoryPrescriptionRepository? prescriptions,
+  MemoryMedicationRecordRepository? records,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -135,6 +140,9 @@ Future<ProviderContainer> _pumpApp(
       photoNormalizerProvider.overrideWithValue(_FakeNormalizer()),
       identifyRepositoryProvider.overrideWithValue(identify),
       availableCamerasProvider.overrideWithValue(() async => []),
+      medicationRecordRepositoryProvider.overrideWithValue(
+        records ?? MemoryMedicationRecordRepository(),
+      ),
       prescriptionRepositoryProvider.overrideWithValue(
         prescriptions ?? MemoryPrescriptionRepository(),
       ),
@@ -228,12 +236,19 @@ void main() {
     await _afterShot(tester, container);
 
     expect(find.textContaining('4개', findRichText: true), findsWidgets);
-    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('4개 확인하기'));
 
     // 안전 규칙 5: 위쪽 요약 두 줄.
-    expect(find.text('4개 중 2개를 식별했어요.'), findsOneWidget);
-    expect(find.text('모르는 약 2개는 같이 찍힌 약 확인에서 빠졌어요.'), findsOneWidget);
+    expect(find.text('전체 4개 중 2개 식별'), findsOneWidget);
+    expect(find.text('모르는 약 2개는 같이 찍힌 약 확인에서 빠졌어요'), findsOneWidget);
     expect(find.text('타이레놀정500밀리그람'), findsOneWidget);
+    // 「찾았어요」는 태그로 쓰지 않고, 모르는 약은 태그로 남긴다(색만으로 구분하지 않기).
+    expect(find.textContaining('찾았어요'), findsNothing);
+    expect(find.text('모르는 약 2'), findsOneWidget);
+    expect(
+      find.text('AI 식별은 틀릴 수 있어요. 약봉투나 약사에게 한 번 더 확인해 주세요.'),
+      findsOneWidget,
+    );
     // 안전 규칙 3: 다후보는 점수 높은 후보 이름을 제목에 올리지 않는다.
     expect(find.text('비슷한 약 3개'), findsOneWidget);
     expect(find.text('후보약가정'), findsNothing);
@@ -247,7 +262,7 @@ void main() {
   testWidgets('후보는 고르지 않아도 되고, 약봉투를 보고 고르면 「직접 고름」으로 보인다', (tester) async {
     final container = await _pumpApp(tester, _FakeIdentify([_fourPills]));
     await _afterShot(tester, container);
-    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('4개 확인하기'));
     await _tap(tester, find.text('비슷한 약 3개'));
 
     expect(find.text('비슷하게 생긴 후보 3개를 찾았어요'), findsOneWidget);
@@ -282,7 +297,7 @@ void main() {
     expect(find.text('잠시 후 다시 시도해 주세요'), findsOneWidget);
     await _tap(tester, find.text('다시 시도'));
 
-    expect(find.text('맞아요, 4개 모두 식별하기'), findsOneWidget);
+    expect(find.text('4개 확인하기'), findsOneWidget);
     expect(identify.sentCandidates, hasLength(2));
   });
 
@@ -297,7 +312,7 @@ void main() {
   testWidgets('저장하지 않고 끝내면 확인 뒤 홈으로 가고 결과를 지운다', (tester) async {
     final container = await _pumpApp(tester, _FakeIdentify([_fourPills]));
     await _afterShot(tester, container);
-    await _tap(tester, find.text('맞아요, 4개 모두 식별하기'));
+    await _tap(tester, find.text('4개 확인하기'));
 
     await _tap(tester, find.text('저장하지 않고 끝내기'));
     expect(find.text('저장하지 않고 끝낼까요?'), findsOneWidget);
@@ -324,10 +339,192 @@ void main() {
     );
     final container = await _pumpApp(tester, _FakeIdentify([twoCandidates]));
     await _afterShot(tester, container);
-    await _tap(tester, find.text('맞아요, 2개 모두 식별하기'));
+    await _tap(tester, find.text('2개 확인하기'));
 
-    expect(find.text('모르는 약은 없어요. 후보 확인 2개는 눌러서 후보를 보세요.'), findsOneWidget);
+    expect(find.text('후보 확인 2개는 눌러서 후보를 볼 수 있어요'), findsOneWidget);
     expect(find.textContaining('모두 찾았어요'), findsNothing);
     expect(find.text('비슷한 약 2개'), findsNWidgets(2));
+  });
+
+  group('기록에 저장 (#102, 1-1-4)', () {
+    testWidgets('확인한 약만 저장하고, 저장하지 않은 알약 수를 시트에서 알린다', (tester) async {
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      final takenAt = container.read(captureSessionProvider).takenAt;
+      expect(takenAt, isNotNull);
+      await _tap(tester, find.text('4개 확인하기'));
+
+      // 후보 하나를 고르면 「직접 고름」(SELECTED)으로 같이 저장된다.
+      await _tap(tester, find.text('비슷한 약 3개'));
+      await _tap(tester, find.text('약봉투 보고 고르기'));
+      await _tap(tester, find.text('후보약다정'));
+      await _tap(tester, find.widgetWithText(FilledButton, '이 약으로 정하기'));
+
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(records.saved, hasLength(1));
+      expect(records.saved.single.takenAt, takenAt);
+      expect(records.saved.single.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified),
+        (itemSeq: '23', method: ConfirmMethod.selected),
+      ]);
+      expect(find.text('저장 완료'), findsOneWidget);
+      expect(find.text('타이레놀정500밀리그람, 후보약다정'), findsOneWidget);
+      // 안전 규칙 5: 기록에 남지 않은 알약을 숨기지 않는다.
+      expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
+
+      // 바깥을 눌러도 닫히지 않는다(두 번 저장 막기).
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('저장 완료'), findsOneWidget);
+
+      await _tap(tester, find.text('홈으로'));
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        RoutePaths.home,
+      );
+      expect(container.read(captureSessionProvider).result, isNull);
+      // 홈 최근 확인 기록이 새 목록을 읽는다.
+      expect(find.text('최근 확인 기록'), findsOneWidget);
+      expect(find.text('확인한 약 2개'), findsOneWidget);
+    });
+
+    testWidgets('후보를 고르지 않은 알약도 저장하지 않았다고 알린다', (tester) async {
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('4개 확인하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(records.saved.single.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified),
+      ]);
+      expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
+      expect(find.text('• 후보를 고르지 않은 약 1개는 저장하지 않았어요'), findsOneWidget);
+    });
+
+    testWidgets('같은 약 여러 알은 한 번만 저장하고 이름도 한 번만 보인다', (tester) async {
+      final sameTwice = IdentifyResult(
+        imageWidth: 2000,
+        imageHeight: 1500,
+        pills: [
+          for (final i in [0, 1])
+            _pill(i, IdentifyVerdict.identified, [_drug('1', '타이레놀정500밀리그람')]),
+        ],
+      );
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([sameTwice]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('2개 확인하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      // 기록은 알 수가 아니라 어떤 약인지 남긴다(서버 #102도 합친다).
+      expect(records.saved.single.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified),
+      ]);
+      expect(
+        find.descendant(
+          of: find.byType(SaveDoneSheet),
+          matching: find.text('타이레놀정500밀리그람'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('저장할 약이 없으면 팝업으로 알리고, 돌아가기와 끝내기를 고른다', (tester) async {
+      final unknownOnly = IdentifyResult(
+        imageWidth: 2000,
+        imageHeight: 1500,
+        pills: [_pill(0, IdentifyVerdict.retake)],
+      );
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([unknownOnly]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('1개 확인하기'));
+
+      await _tap(tester, find.text('기록에 저장'));
+      expect(find.text('저장할 약이 없어요'), findsOneWidget);
+      expect(find.text('모르는 약은 저장하지 않아요. 이번 결과는 기록에 남지 않아요.'), findsOneWidget);
+
+      // 돌아가기는 결과 화면에 그대로 남는다.
+      await _tap(tester, find.text('돌아가기'));
+      expect(find.text('저장할 약이 없어요'), findsNothing);
+      expect(container.read(captureSessionProvider).result, isNotNull);
+
+      await _tap(tester, find.text('기록에 저장'));
+      await _tap(tester, find.text('끝내기'));
+      expect(records.saved, isEmpty);
+      expect(container.read(captureSessionProvider).result, isNull);
+      expect(
+        container.read(routerProvider).state.matchedLocation,
+        RoutePaths.home,
+      );
+    });
+
+    testWidgets('후보만 남았으면 후보를 고르면 저장할 수 있다고 알린다', (tester) async {
+      final candidatesOnly = IdentifyResult(
+        imageWidth: 2000,
+        imageHeight: 1500,
+        pills: [
+          _pill(0, IdentifyVerdict.multiCandidate, [
+            _drug('01', '가약'),
+            _drug('02', '나약'),
+          ]),
+        ],
+      );
+      final records = MemoryMedicationRecordRepository();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([candidatesOnly]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('1개 확인하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(
+        find.text('모르는 약은 저장하지 않아요. 후보 확인 약에서 후보를 고르면 그 약을 저장할 수 있어요.'),
+        findsOneWidget,
+      );
+      expect(records.saved, isEmpty);
+    });
+
+    testWidgets('저장에 실패하면 결과 화면에 남아 서버 문구를 보인다', (tester) async {
+      final records = MemoryMedicationRecordRepository()
+        ..saveError = apiError(ApiErrorCode.network, '인터넷 연결을 확인해 주세요');
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        records: records,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('4개 확인하기'));
+      await _tap(tester, find.text('기록에 저장'));
+
+      expect(find.text('기록을 저장하지 못했어요.\n인터넷 연결을 확인해 주세요'), findsOneWidget);
+      expect(find.text('저장 완료'), findsNothing);
+      expect(container.read(captureSessionProvider).result, isNotNull);
+
+      records.saveError = null;
+      await _tap(tester, find.text('기록에 저장'));
+      expect(find.text('저장 완료'), findsOneWidget);
+    });
   });
 }

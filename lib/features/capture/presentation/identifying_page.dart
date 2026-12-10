@@ -213,7 +213,6 @@ class _IdentifyingPageState extends ConsumerState<IdentifyingPage> {
     return CaptureLayout(
       headerTitle: '식별 중',
       title: CaptureLayout.plainTitle(context, '알약을 확인하고 있어요'),
-      description: '화면을 닫지 말고 잠시만 기다려 주세요.',
       bottom: [
         AppButton(
           label: '취소',

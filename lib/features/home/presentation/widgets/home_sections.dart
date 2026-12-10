@@ -1,11 +1,11 @@
 // 화면 1 홈의 부품: 촬영 카드(hero), 섹션 제목, 처방 카드, 최근 확인 기록 카드.
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../records/domain/medication_record.dart';
 import '../../domain/home_models.dart';
 
 const _family = AppTextStyles.fontFamily;
@@ -446,7 +446,8 @@ class HomeRegisterPrescriptionCard extends StatelessWidget {
   }
 }
 
-/// 최근 확인 기록 카드(1-d). 모르는 약이 있으면 점선 동그라미와 둘째 줄 문구로 함께 알린다.
+/// 최근 확인 기록 카드(1-d). 표지는 저장한 약의 낱알 사진 2x2(12/5 지호).
+/// 사진은 복용 기록 목록(#103)의 약 정보 imageUrl이라 따로 부르지 않는다.
 class HomeCheckRecordCard extends StatelessWidget {
   const HomeCheckRecordCard({
     super.key,
@@ -454,71 +455,131 @@ class HomeCheckRecordCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final HomeCheckRecord record;
+  final MedicationRecord record;
   final VoidCallback onTap;
 
-  /// 표지에 들어가는 동그라미 수. 넘치면 모르는 약 자리를 먼저 남긴다.
-  static const _maxDots = 4;
-
+  /// 바꾼 제목이 있으면 그것, 없으면 확인 시각 두 줄.
   String get _title {
+    if (record.title case final title?) return title;
     final at = record.takenAt;
     return '${at.year}년 ${at.month}월 ${at.day}일\n${at.hour}시 ${at.minute}분';
   }
 
-  String get _caption => record.unknownCount == 0
-      ? '${record.detectedCount}개 모두 식별'
-      : '${record.detectedCount}개 중 ${record.identifiedCount}개 식별\n'
-            '모르는 약 ${record.unknownCount}개';
+  @override
+  Widget build(BuildContext context) {
+    return _CoverCard(
+      title: _title,
+      caption: '확인한 약 ${record.drugs.length}개',
+      onTap: onTap,
+      cover: ExcludeSemantics(
+        child: RecordPhotoCover(
+          imageUrls: [for (final drug in record.drugs) drug.drug?.imageUrl],
+        ),
+      ),
+    );
+  }
+}
+
+/// 기록 표지. 1개면 한 장 가득, 2개면 좌우 반씩, 3개 이상이면 2x2.
+/// 5개 이상이면 넷째 칸에 「+N」(사진 3장 뒤 남은 수).
+class RecordPhotoCover extends StatelessWidget {
+  const RecordPhotoCover({super.key, required this.imageUrls});
+
+  /// 약마다 사진 주소. 사진이 없는 약은 null.
+  final List<String?> imageUrls;
+
+  static const _gap = 4.0;
 
   @override
   Widget build(BuildContext context) {
-    final shownUnknown = math.min(record.unknownCount, _maxDots);
-    final foundDots = math.min(record.identifiedCount, _maxDots - shownUnknown);
-
-    return _CoverCard(
-      title: _title,
-      caption: _caption,
-      onTap: onTap,
-      cover: Stack(
+    final urls = imageUrls;
+    if (urls.isEmpty) return const SizedBox.expand();
+    if (urls.length == 1) return _CoverPhoto(url: urls.first);
+    if (urls.length == 2) {
+      return Row(
+        spacing: _gap,
         children: [
-          Positioned(
-            left: 14,
-            top: 14,
-            child: Text(
-              '${record.takenAt.month}월 ${record.takenAt.day}일',
-              style: const TextStyle(
-                fontFamily: _family,
-                fontSize: 20,
-                height: 28 / 20,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 14,
-            top: 110,
-            child: ExcludeSemantics(
-              child: Row(
-                spacing: 5,
-                children: [
-                  for (var i = 0; i < foundDots; i++)
-                    SvgPicture.asset(
-                      'assets/icons/pill_found.svg',
-                      width: 26,
-                      height: 26,
-                    ),
-                  for (var i = 0; i < shownUnknown; i++)
-                    Image.asset(
-                      'assets/icons/pill_unknown.png',
-                      width: 26,
-                      height: 26,
-                    ),
-                ],
-              ),
-            ),
-          ),
+          for (final url in urls) Expanded(child: _CoverPhoto(url: url)),
         ],
+      );
+    }
+    final overflow = urls.length - 3;
+    final cells = <Widget>[
+      for (final url in urls.take(3)) _CoverPhoto(url: url),
+      if (urls.length == 4)
+        _CoverPhoto(url: urls[3])
+      else if (overflow > 1)
+        _MoreCell(count: overflow)
+      else
+        const SizedBox.expand(),
+    ];
+    return Column(
+      spacing: _gap,
+      children: [
+        for (var row = 0; row < 2; row++)
+          Expanded(
+            child: Row(
+              spacing: _gap,
+              children: [
+                for (var col = 0; col < 2; col++)
+                  Expanded(child: cells[row * 2 + col]),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _CoverPhoto extends StatelessWidget {
+  const _CoverPhoto({required this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    const placeholder = ColoredBox(
+      color: AppColors.brandSurface,
+      child: Center(
+        child: Icon(Icons.medication_outlined, color: AppColors.iconMuted),
+      ),
+    );
+    final url = this.url;
+    if (url == null) return placeholder;
+    // 낱알 사진은 앞뒷면이 나란한 가로 사진이라 잘라 내지 않고 칸 안에 다 보이게 둔다.
+    // 칸에 꽉 차게(cover) 자르면 한쪽 면만 남는다. 각인이 있는 면이 잘려 나가면 무슨 약인지 못 알아본다.
+    return ColoredBox(
+      color: AppColors.brandSurface,
+      child: Image.network(
+        url,
+        fit: BoxFit.contain,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (context, error, stack) => placeholder,
+      ),
+    );
+  }
+}
+
+class _MoreCell extends StatelessWidget {
+  const _MoreCell({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.primaryTint,
+      child: Center(
+        child: Text(
+          '+$count',
+          style: const TextStyle(
+            fontFamily: _family,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.primary,
+          ),
+        ),
       ),
     );
   }
