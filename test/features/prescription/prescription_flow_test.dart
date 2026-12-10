@@ -23,6 +23,7 @@ import '../../support/prescription_fakes.dart';
 Future<void> _pumpApp(
   WidgetTester tester, {
   List<Prescription>? prescriptions,
+  MemoryPrescriptionRepository? repository,
   Size size = const Size(390, 844),
 }) async {
   tester.view.physicalSize = size;
@@ -44,9 +45,10 @@ Future<void> _pumpApp(
           MemoryMedicationRecordRepository(),
         ),
         prescriptionRepositoryProvider.overrideWithValue(
-          MemoryPrescriptionRepository(
-            prescriptions ?? SamplePrescriptions.imported,
-          ),
+          repository ??
+              MemoryPrescriptionRepository(
+                prescriptions ?? SamplePrescriptions.imported,
+              ),
         ),
       ],
       child: const PillLensApp(),
@@ -164,5 +166,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PrescriptionDetailPage), findsOneWidget);
     expect(find.text('처방을 찾지 못했어요.'), findsOneWidget);
+  });
+
+  group('처방 지우기 (1-2-f, 1-2-g, 12/10)', () {
+    Future<MemoryPrescriptionRepository> openSheet(WidgetTester tester) async {
+      final repository = MemoryPrescriptionRepository(
+        SamplePrescriptions.imported,
+      );
+      await _pumpApp(tester, repository: repository);
+      await _tap(tester, find.bySemanticsLabel('확인 기록'));
+      await _tap(tester, find.text('처방 내역'));
+      // 처방 카드마다 「···」가 있고, 맨 위(9월 30일) 카드 것을 누른다.
+      expect(find.bySemanticsLabel('처방 더 보기'), findsNWidgets(3));
+      await _tap(tester, find.bySemanticsLabel('처방 더 보기').first);
+      expect(find.text('2026년 9월 30일 처방'), findsOneWidget);
+      await _tap(tester, find.text('처방 지우기'));
+      expect(find.text('이 처방을 지울까요?'), findsOneWidget);
+      return repository;
+    }
+
+    testWidgets('확인하면 처방을 지우고 목록에서 뺀다', (tester) async {
+      final repository = await openSheet(tester);
+      await _tap(tester, find.text('지우기'));
+      expect(repository.deleted, ['rx-20260930']);
+      expect(find.text('처방을 지웠어요'), findsOneWidget);
+      expect(find.text('희남약국, 헥토의원'), findsNothing);
+      expect(find.text('가온약국, 한빛의원'), findsOneWidget);
+      expect(find.text('1건'), findsNWidgets(2));
+    });
+
+    testWidgets('취소하면 지우지 않는다', (tester) async {
+      final repository = await openSheet(tester);
+      await _tap(tester, find.text('취소'));
+      expect(repository.deleted, isEmpty);
+      expect(find.text('희남약국, 헥토의원'), findsOneWidget);
+    });
+
+    testWidgets('이미 없는 처방(PRESCRIPTION_NOT_FOUND)은 지운 것으로 보고 목록을 새로 읽는다', (
+      tester,
+    ) async {
+      final repository = await openSheet(tester);
+      // 확인 팝업이 떠 있는 사이 다른 곳에서 지워진 경우.
+      await repository.deletePrescription('rx-20260930');
+      await _tap(tester, find.text('지우기'));
+      expect(find.text('처방을 지웠어요'), findsOneWidget);
+      expect(find.text('희남약국, 헥토의원'), findsNothing);
+    });
   });
 }

@@ -8,6 +8,7 @@ import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../domain/prescription_models.dart';
+import 'prescription_actions.dart';
 import 'prescription_providers.dart';
 
 /// 처방 카드 안에 미리 보이는 약 줄 수. 나머지는 「자세히 보기」에서 본다.
@@ -35,7 +36,7 @@ class PrescriptionListView extends ConsumerWidget {
           AsyncData(:final value) when value.isEmpty => [
             const _EmptyPrescriptions(),
           ],
-          AsyncData(:final value) => _grouped(context, value),
+          AsyncData(:final value) => _grouped(context, ref, value),
           AsyncError() => [
             _LoadFailed(onRetry: () => ref.invalidate(prescriptionsProvider)),
           ],
@@ -51,7 +52,11 @@ class PrescriptionListView extends ConsumerWidget {
   }
 
   /// 달마다 「2026년 9월 2건」 머리를 붙인다. 목록은 이미 최신순이다.
-  List<Widget> _grouped(BuildContext context, List<Prescription> items) {
+  List<Widget> _grouped(
+    BuildContext context,
+    WidgetRef ref,
+    List<Prescription> items,
+  ) {
     final widgets = <Widget>[];
     DateTime? month;
     var firstGroup = true;
@@ -78,7 +83,10 @@ class PrescriptionListView extends ConsumerWidget {
         );
       }
       widgets.add(
-        PrescriptionCard(prescription: item),
+        PrescriptionCard(
+          prescription: item,
+          onMore: () => openPrescriptionMenu(context, ref, item),
+        ),
       );
     }
     return widgets;
@@ -204,10 +212,12 @@ class PrescriptionSourceBadge extends StatelessWidget {
 }
 
 /// 처방 카드 한 장(1-2). 약은 [_previewDrugCount]줄까지 보이고 「자세히 보기」로 1-2-C에 간다.
+/// [onMore]가 있으면 오른쪽 위에 「···」(1-2-f 시트)를 둔다.
 class PrescriptionCard extends StatelessWidget {
-  const PrescriptionCard({super.key, required this.prescription});
+  const PrescriptionCard({super.key, required this.prescription, this.onMore});
 
   final Prescription prescription;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -240,9 +250,23 @@ class PrescriptionCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // 「···」 메뉴는 두지 않는다(12/5 지호). 처방 고치기, 지우기는 기획에 없고 Figma에도
-              // 이어지는 화면이 없다. 촬영 기록 카드와 모양을 맞추느라 그려졌던 것이라 같이 지웠다.
               PrescriptionSourceBadge(source: prescription.source),
+              // 「···」는 12/5에 뺐다가 12/9 회의(처방 수정, 삭제 API)로 지우기만 다시 넣었다(12/10 지호).
+              if (onMore != null)
+                Semantics(
+                  button: true,
+                  label: '처방 더 보기',
+                  child: InkResponse(
+                    radius: 22,
+                    onTap: onMore,
+                    child: SvgPicture.asset(
+                      'assets/icons/more_32.svg',
+                      width: 32,
+                      height: 32,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
             ],
           ),
           if (place != null) ...[
