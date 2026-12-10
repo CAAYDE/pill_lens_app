@@ -55,7 +55,9 @@ Future<bool> confirmDeletePrescription(
   return true;
 }
 
-/// 1-2-g 팝업 안의 회색 요약 상자. 「2026년 9월 30일 처방, 간편인증」, 약국과 병원, 「약 3개」.
+/// 1-2-g 팝업 안의 회색 요약 상자. 「2026년 9월 30일 처방」, 약국과 병원, 「간편인증, 약 3개」.
+/// 출처를 첫 줄에 붙이면 좁은 팝업에서 「직접 입 / 력」처럼 단어 중간에서 줄이 바뀌어(12/11 에뮬레이터)
+/// 아래 줄 약 수 앞으로 옮겼다.
 class PrescriptionDeleteSummary extends StatelessWidget {
   const PrescriptionDeleteSummary({super.key, required this.prescription});
 
@@ -82,13 +84,11 @@ class PrescriptionDeleteSummary extends StatelessWidget {
         spacing: AppSpacing.s4,
         children: [
           Text(
-            date == null
-                ? '$source 처방'
-                : '${formatKoreanDate(date)} 처방, $source',
+            date == null ? '조제일 정보 없는 처방' : '${formatKoreanDate(date)} 처방',
             style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
           if (place != null) Text(place, style: muted),
-          Text('약 ${prescription.drugs.length}개', style: muted),
+          Text('$source, 약 ${prescription.drugs.length}개', style: muted),
         ],
       ),
     );

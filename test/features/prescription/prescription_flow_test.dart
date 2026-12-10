@@ -189,10 +189,7 @@ void main() {
       // 팝업 안 요약 상자: 날짜와 출처, 약국과 병원, 약 수.
       final dialog = find.byType(Dialog);
       expect(
-        find.descendant(
-          of: dialog,
-          matching: find.text('2026년 9월 30일 처방, 간편인증'),
-        ),
+        find.descendant(of: dialog, matching: find.text('2026년 9월 30일 처방')),
         findsOneWidget,
       );
       expect(
@@ -200,7 +197,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: dialog, matching: find.text('약 3개')),
+        find.descendant(of: dialog, matching: find.text('간편인증, 약 3개')),
         findsOneWidget,
       );
       return repository;
