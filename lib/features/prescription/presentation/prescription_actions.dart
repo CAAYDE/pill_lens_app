@@ -65,6 +65,18 @@ Future<bool> confirmDeletePrescription(
   return true;
 }
 
+/// 「디카본500정」, 「펜잘500정 외 1개」. 약국, 병원이 있으면 앞에 붙인다.
+String _summary(Prescription prescription) {
+  final drugs = prescription.drugs;
+  final names = drugs.isEmpty
+      ? '약 없음'
+      : drugs.length == 1
+      ? drugs.first.name
+      : '${drugs.first.name} 외 ${drugs.length - 1}개';
+  final place = prescription.placeLine;
+  return place == null ? names : '$place, $names';
+}
+
 class _PrescriptionMenuSheet extends StatelessWidget {
   const _PrescriptionMenuSheet({required this.prescription});
 
@@ -102,6 +114,14 @@ class _PrescriptionMenuSheet extends StatelessWidget {
               child: Text(
                 '${formatKoreanDate(prescription.date)} 처방',
                 style: textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s4),
+            // 같은 날 처방이 여럿이면 제목만으로는 어느 처방인지 몰라서 약 이름을 붙인다(12/10 에뮬레이터 확인).
+            Text(
+              _summary(prescription),
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
               ),
             ),
             const SizedBox(height: AppSpacing.s8),

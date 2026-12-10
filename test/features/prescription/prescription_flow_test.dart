@@ -180,6 +180,7 @@ void main() {
       expect(find.bySemanticsLabel('처방 더 보기'), findsNWidgets(3));
       await _tap(tester, find.bySemanticsLabel('처방 더 보기').first);
       expect(find.text('2026년 9월 30일 처방'), findsOneWidget);
+      expect(find.text('희남약국, 헥토의원, [약 이름 C] 외 2개'), findsOneWidget);
       await _tap(tester, find.text('처방 지우기'));
       expect(find.text('이 처방을 지울까요?'), findsOneWidget);
       return repository;
