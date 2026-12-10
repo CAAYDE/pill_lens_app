@@ -220,8 +220,9 @@ class EasyAuthAppPage extends ConsumerWidget {
           EasyAuthApp.toss,
           AppColors.bgSurface,
           _border,
-          SvgPicture.asset(
-            'assets/icons/toss_logo.svg',
+          // 토스 공식 심볼(brand.toss.im Toss_Symbol_Primary). 크기만 줄이고 모양, 색은 그대로 쓴다(토스 로고 사용 규정).
+          Image.asset(
+            'assets/icons/toss_symbol.png',
             width: 26,
             height: 26,
             excludeFromSemantics: true,
