@@ -57,24 +57,22 @@ abstract final class SampleRecords {
   static final all = [dec18, dec11, nov20];
 }
 
-/// 메모리 복용 기록 저장소. [editable]을 끄면 지금 API처럼 제목 수정, 삭제가 준비 중이다.
+/// 메모리 복용 기록 저장소. [editError]를 넣으면 제목 수정, 삭제가 그 오류로 실패한다.
 class MemoryMedicationRecordRepository implements MedicationRecordRepository {
-  MemoryMedicationRecordRepository([
-    List<MedicationRecord> initial = const [],
-    this.editable = true,
-  ]) : _items = [...initial];
+  MemoryMedicationRecordRepository([List<MedicationRecord> initial = const []])
+    : _items = [...initial];
 
   final List<MedicationRecord> _items;
-  final bool editable;
   int _nextId = 100;
 
   int fetchCount = 0;
   final saved = <({DateTime takenAt, List<RecordDrugInput> drugs})>[];
-  final renamed = <(String, String)>[];
+  final renamed = <(String, String?)>[];
   final deleted = <String>[];
 
   ApiException? listError;
   ApiException? saveError;
+  ApiException? editError;
 
   List<MedicationRecord> get items => List.unmodifiable(_items);
 
@@ -112,16 +110,16 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   }
 
   @override
-  Future<void> renameRecord(String id, String title) async {
-    if (!editable) throw const RecordEditUnavailable();
+  Future<void> renameRecord(String id, String? title) async {
+    if (editError != null) throw editError!;
     renamed.add((id, title));
     final index = _items.indexWhere((r) => r.id == id);
-    _items[index] = _items[index].copyWith(title: title);
+    _items[index] = _items[index].withTitle(title);
   }
 
   @override
   Future<void> deleteRecord(String id) async {
-    if (!editable) throw const RecordEditUnavailable();
+    if (editError != null) throw editError!;
     deleted.add(id);
     _items.removeWhere((r) => r.id == id);
   }

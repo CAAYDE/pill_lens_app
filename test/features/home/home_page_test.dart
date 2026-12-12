@@ -140,7 +140,7 @@ void main() {
   testWidgets('제목을 바꾼 기록은 그 제목으로 보인다', (tester) async {
     await _pumpHome(
       tester,
-      records: [SampleRecords.dec11.copyWith(title: '아침 약')],
+      records: [SampleRecords.dec11.withTitle('아침 약')],
     );
 
     expect(find.text('아침 약'), findsOneWidget);
