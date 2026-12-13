@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_header.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/manual_registration.dart';
 import '../../domain/prescription_models.dart';
+import '../duplicate_drugs_dialog.dart';
 import '../prescription_providers.dart';
 import 'easy_auth_flow.dart';
 import 'easy_auth_layout.dart';
@@ -71,13 +72,20 @@ class EasyAuthFailedPage extends ConsumerWidget {
   }
 }
 
+/// 09-E를 거친 저장할 처방과, 겹쳐서 뺀 약.
+typedef _CheckedResults = ({
+  List<Prescription> results,
+  List<SkippedDrug> skipped,
+});
+
 /// 09. 불러오거나 직접 입력한 처방을 확인하고 「확인하고 다음으로」에서 서버에 저장한다(백엔드 #99).
 ///
 /// 저장에 성공한 뒤에만 다음 화면으로 간다. 실패하면 이 화면에 그대로 두어 확인한 내용을 잃지 않는다.
 /// 먼저 넘기고 뒤에서 저장하는 방식은 쓰지 않는다. 그렇게 하면 실패했을 때 사용자는 이미 다른 화면에
 /// 있고, 저장 안 된 처방을 저장된 줄 알고 그대로 쓰게 된다.
 /// 저장하는 동안 버튼, 빼기, 뒤로 가기를 막는다(직접 입력은 두 번 보내면 두 번 저장됨, #55).
-/// 05-C 직접 입력에서 왔으면 서버 목록에 이미 있는 약을 건너뛰고 09-D 처방 등록 완료로 간다.
+/// 직접 입력은 이미 등록한 약이 있으면 09-E 「이미 추가된 약이 있어요」를 띄우고(12/9 회의, 12/10 지호)
+/// 저장 뒤 09-D 처방 등록 완료로 간다. 간편인증은 묻지 않는다.
 class ImportReviewPage extends ConsumerStatefulWidget {
   const ImportReviewPage({super.key});
 
@@ -90,6 +98,23 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
 
   /// 저장 실패 안내. 서버 error.message를 그대로 붙인다.
   String? _error;
+
+  /// 직접 입력이면 09에 들어올 때 서버 처방 목록을 미리 읽어 둔다(09-E 비교용, 12/10 지호 「방법 3」).
+  /// 버튼을 누를 때 기다리지 않고 바로 비교할 수 있다. 실패했으면 누를 때 다시 읽는다.
+  Future<List<Prescription>>? _registered;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(prescriptionImportDraftProvider).manual) {
+      _registered = _fetchRegistered();
+    }
+  }
+
+  Future<List<Prescription>> _fetchRegistered() =>
+      ref.read(prescriptionRepositoryProvider).fetchPrescriptions()
+        // 누르기 전에 실패해도 처리 안 된 오류로 남지 않게 한다. 누를 때 await하면 오류를 받는다.
+        ..ignore();
 
   Future<void> _confirm() async {
     if (_saving) return;
@@ -104,11 +129,18 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
       _error = null;
     });
     try {
-      if (draft.manual) {
-        await _saveManual(draft);
-      } else {
+      // 간편인증은 겹친 약을 묻지 않는다(12/10 지호). 잘못 들어온 약은 09에서 사용자가 직접 뺀다.
+      if (!draft.manual) {
         await _saveImported(draft);
+        return;
       }
+      final checked = await _checkDuplicates(draft);
+      if (checked == null) {
+        // 09-E에서 취소. 아무것도 저장하지 않고 이 화면에 머문다.
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
+      await _saveManual(draft, checked);
     } on ApiException catch (error) {
       // 어떤 코드든 이 화면에 머물러 다시 누를 수 있게 한다. 토큰 만료(COMMON_UNAUTHORIZED)는
       // 인터셉터가 refresh하고, 그래도 안 되면 로그아웃시켜 01로 보낸다.
@@ -118,6 +150,47 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
         _error = '처방을 저장하지 못했어요.\n${error.message}';
       });
     }
+  }
+
+  /// 이미 저장된 처방과 겹치는 약을 찾아 09-E로 묻는다. 저장할 처방과 뺀 약을 돌려준다.
+  /// 겹친 약이 없거나 「그대로 저장」이면 그대로, 취소하면 null.
+  ///
+  /// 비교 목록은 09에 들어올 때 서버에서 미리 읽은 것을 쓴다. 홈에서 들고 있는 목록은 언제 읽었는지
+  /// 알 수 없어 쓰지 않는다. 서버는 중복을 확인하지 않아(#55) 여기서 막아야 한다.
+  Future<_CheckedResults?> _checkDuplicates(
+    PrescriptionImportDraft draft,
+  ) async {
+    final List<Prescription> registered;
+    try {
+      registered = await (_registered ??= _fetchRegistered());
+    } on ApiException {
+      // 미리 읽기가 실패했으면 다음에 누를 때 다시 읽는다.
+      _registered = null;
+      rethrow;
+    }
+    final duplicates = findDuplicateDrugs(
+      draft.results,
+      registered: registered,
+    );
+    if (duplicates.isEmpty) {
+      return (results: draft.results, skipped: const <SkippedDrug>[]);
+    }
+    if (!mounted) return null;
+    // 묻는 동안은 저장 중이 아니다. 버튼의 로딩 표시를 끄고, 답을 받은 뒤 다시 켠다.
+    setState(() => _saving = false);
+    final choice = await showDuplicateDrugsDialog(
+      context,
+      drugNames: {for (final d in duplicates) d.drug.name}.toList(),
+    );
+    if (choice == DuplicateDrugsChoice.cancel || !mounted) return null;
+    setState(() => _saving = true);
+    if (choice == DuplicateDrugsChoice.keep) {
+      return (results: draft.results, skipped: const <SkippedDrug>[]);
+    }
+    return (
+      results: withoutDuplicates(draft.results, duplicates),
+      skipped: [for (final d in duplicates) d.skipped],
+    );
   }
 
   /// 간편인증. 남긴 처방을 한 번에 보낸다. 서버가 최근 1년 간편인증 처방을 이것으로 바꾼다.
@@ -149,17 +222,16 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
     );
   }
 
-  /// 직접 입력. 서버 목록에 이미 있는 약(같은 itemSeq)은 빼고 남은 약만 처방 1건으로 저장한다(05-M).
-  /// 서버는 중복을 확인하지 않아 앱이 저장 직전에 목록을 새로 읽어 비교한다(#55, #99).
-  Future<void> _saveManual(PrescriptionImportDraft draft) async {
+  /// 직접 입력. 09-E에서 겹친 약을 뺀 나머지를 처방 1건으로 모아 저장한다.
+  Future<void> _saveManual(
+    PrescriptionImportDraft draft,
+    _CheckedResults checked,
+  ) async {
     final repository = ref.read(prescriptionRepositoryProvider);
-    // prescriptionsProvider에 들고 있는 목록은 쓰지 않고 서버에서 새로 읽는다. 들고 있는 목록은
-    // 언제 읽었는지 알 수 없어서, 그사이 다른 기기에서 저장했거나 방금 저장한 처방이 빠져 있으면
-    // 같은 약이 두 번 들어간다. 서버가 막아 주지 않으니 여기서 막아야 한다.
-    final registered = await repository.fetchPrescriptions();
-    final result = registerSkippingDuplicates(
-      draft.results,
-      registered: registered,
+    final result = mergeManualEntries(
+      checked.results,
+      source: draft.results.first.source,
+      skipped: checked.skipped,
     );
     var added = result.added;
     if (added != null) {

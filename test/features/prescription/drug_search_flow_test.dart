@@ -112,6 +112,35 @@ Future<void> _openDrugSearch(
   expect(find.byType(DrugSearchPage), findsOneWidget);
 }
 
+/// 오늘 직접 입력으로 타이레놀을 이미 등록해 둔다(같은 날 같은 약 = 겹침, 12/9 회의).
+Future<void> _registerTylenolToday(
+  MemoryPrescriptionRepository prescriptions,
+) async {
+  await prescriptions.savePrescriptions(const [
+    Prescription(
+      id: 'today',
+      source: PrescriptionSource.manual,
+      date: null,
+      drugs: [PrescribedDrug(name: '타이레놀정500밀리그람', itemSeq: '202106092')],
+    ),
+  ]);
+  prescriptions.saveRequests.clear();
+}
+
+/// 09-E 「이미 추가된 약이 있어요」에서 [button]을 누른다.
+Future<void> _answerDuplicate(WidgetTester tester, String button) async {
+  expect(find.text('이미 추가된 약이 있어요'), findsOneWidget);
+  await _tap(
+    tester,
+    find.descendant(of: find.byType(Dialog), matching: find.text(button)),
+  );
+}
+
+String _today() {
+  final now = DateTime.now();
+  return '${now.month}월 ${now.day}일';
+}
+
 Future<void> _search(WidgetTester tester, String text) async {
   await tester.enterText(find.byType(TextField), text);
   await tester.pump(const Duration(milliseconds: 350));
@@ -122,8 +151,11 @@ FilledButton _registerButton(WidgetTester tester) => tester
     .widget<FilledButton>(find.widgetWithText(FilledButton, '이 약들로 처방 등록'));
 
 void main() {
-  testWidgets('검색해서 담고 등록하면 09를 거쳐 09-D에서 이미 등록된 약은 건너뛴다', (tester) async {
+  testWidgets('검색해서 담고 등록하면 09를 거쳐, 같은 날 이미 등록한 약은 09-E에서 빼고 09-D에 보인다', (
+    tester,
+  ) async {
     final (container, catalog, prescriptions) = await _pumpApp(tester);
+    await _registerTylenolToday(prescriptions);
     await _openDrugSearch(tester, container);
     expect(_registerButton(tester).onPressed, isNull);
 
@@ -153,13 +185,18 @@ void main() {
     await _tap(tester, find.text('이 약들로 처방 등록'));
     expect(find.text('추가한 약을 확인해 주세요'), findsOneWidget);
     await _tap(tester, find.text('확인하고 다음으로'));
+    expect(
+      find.textContaining('타이레놀정500밀리그람(아세트아미노펜)'),
+      findsNWidgets(2), // 09 카드와 팝업 목록
+    );
+    await _answerDuplicate(tester, '빼고 저장하기');
 
     expect(find.text('처방을 등록했어요'), findsOneWidget);
     expect(find.text('새로 추가한 약 1개'), findsOneWidget);
     expect(find.text('판콜아이시럽(덱시부프로펜)'), findsOneWidget);
     expect(find.text('이미 등록된 약 1개는 건너뛰었어요'), findsOneWidget);
     expect(
-      find.text('타이레놀정500밀리그람(아세트아미노펜), 9월 30일 간편인증으로 등록'),
+      find.text('타이레놀정500밀리그람(아세트아미노펜), ${_today()} 직접 입력으로 등록'),
       findsOneWidget,
     );
     // 저장 직전에 서버 목록을 새로 읽어 비교하고, 건너뛴 약은 빼고 한 번만 보낸다.
@@ -174,7 +211,9 @@ void main() {
         },
       ],
     ]);
-    final saved = prescriptions.items.first;
+    final saved = prescriptions.items.firstWhere(
+      (p) => p.drugs.any((d) => d.itemSeq == '201900001'),
+    );
     expect(saved.source, PrescriptionSource.manual);
     expect(saved.drugs.map((d) => d.itemSeq), ['201900001']);
     expect(container.read(prescriptionImportDraftProvider).results, isEmpty);
@@ -276,25 +315,26 @@ void main() {
 
   testWidgets('모두 이미 등록된 약이면 저장 API를 부르지 않는다', (tester) async {
     final (container, _, prescriptions) = await _pumpApp(tester);
+    await _registerTylenolToday(prescriptions);
     await _openDrugSearch(tester, container);
     await _search(tester, '타이레놀');
     await _tap(tester, find.bySemanticsLabel('타이레놀정500밀리그람(아세트아미노펜) 추가'));
     await _tap(tester, find.text('이 약들로 처방 등록'));
     await _tap(tester, find.text('확인하고 다음으로'));
+    await _answerDuplicate(tester, '빼고 저장하기');
 
     expect(find.text('이미 등록된 약이에요'), findsOneWidget);
     expect(find.text('새로 추가한 약 0개'), findsOneWidget);
     expect(prescriptions.saveRequests, isEmpty);
   });
 
-  testWidgets('중복은 저장 직전 서버 목록과 비교한다 (05-M, #55)', (tester) async {
+  testWidgets('09에 들어올 때 서버 목록을 새로 읽어 비교한다 (12/10 방법 3, #55)', (tester) async {
     final (container, _, prescriptions) = await _pumpApp(tester);
     await _openDrugSearch(tester, container);
     await _search(tester, '타이레놀');
     await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
-    await _tap(tester, find.text('이 약들로 처방 등록'));
 
-    // 앱이 목록을 읽은 뒤 다른 기기에서 같은 약을 등록했다.
+    // 홈이 목록을 읽은 뒤, 05-C에 있는 동안 다른 기기에서 같은 약을 등록했다.
     await prescriptions.savePrescriptions(const [
       Prescription(
         id: 'other-device',
@@ -304,10 +344,92 @@ void main() {
       ),
     ]);
     prescriptions.saveRequests.clear();
+    final before = prescriptions.fetchListCount;
 
+    await _tap(tester, find.text('이 약들로 처방 등록'));
+    // 09에 들어오면서 한 번 읽고, 버튼을 누를 때는 다시 읽지 않는다.
+    expect(prescriptions.fetchListCount, before + 1);
     await _tap(tester, find.text('확인하고 다음으로'));
+    await _answerDuplicate(tester, '빼고 저장하기');
     expect(find.text('이미 등록된 약이에요'), findsOneWidget);
     expect(prescriptions.saveRequests, isEmpty);
+  });
+
+  testWidgets('09-E에서 취소하면 저장하지 않고 09에 그대로 남는다', (tester) async {
+    final (container, _, prescriptions) = await _pumpApp(tester);
+    await _registerTylenolToday(prescriptions);
+    await _openDrugSearch(tester, container);
+    await _search(tester, '타이레놀');
+    await _tap(tester, find.bySemanticsLabel('타이레놀정500밀리그람(아세트아미노펜) 추가'));
+    await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
+    await _tap(tester, find.text('이 약들로 처방 등록'));
+    await _tap(tester, find.text('확인하고 다음으로'));
+    await _answerDuplicate(tester, '취소');
+
+    expect(find.byType(ImportReviewPage), findsOneWidget);
+    expect(find.text('추가한 약을 확인해 주세요'), findsOneWidget);
+    expect(prescriptions.saveRequests, isEmpty);
+    // 다시 누르면 다시 묻는다.
+    await _tap(tester, find.text('확인하고 다음으로'));
+    expect(find.text('이미 추가된 약이 있어요'), findsOneWidget);
+  });
+
+  testWidgets('직접 입력은 날짜와 상관없이 이미 등록한 약이면 묻는다 (12/10 B)', (tester) async {
+    // 타이레놀은 9월 30일 간편인증 처방에 있다. 직접 입력에는 조제일이 없어 날짜를 보지 않는다.
+    final (container, _, prescriptions) = await _pumpApp(tester);
+    await _openDrugSearch(tester, container);
+    await _search(tester, '타이레놀');
+    await _tap(tester, find.bySemanticsLabel('타이레놀정500밀리그람(아세트아미노펜) 추가'));
+    await _tap(tester, find.text('이 약들로 처방 등록'));
+    await _tap(tester, find.text('확인하고 다음으로'));
+    await _answerDuplicate(tester, '빼고 저장하기');
+
+    expect(find.text('이미 등록된 약이에요'), findsOneWidget);
+    expect(
+      find.text('타이레놀정500밀리그람(아세트아미노펜), 9월 30일 간편인증으로 등록'),
+      findsOneWidget,
+    );
+    expect(prescriptions.saveRequests, isEmpty);
+  });
+
+  testWidgets('「그대로 저장」을 체크하면 겹친 약도 빼지 않고 저장한다', (tester) async {
+    final (container, _, prescriptions) = await _pumpApp(tester);
+    await _openDrugSearch(tester, container);
+    await _search(tester, '타이레놀');
+    await _tap(tester, find.bySemanticsLabel('타이레놀정500밀리그람(아세트아미노펜) 추가'));
+    await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
+    await _tap(tester, find.text('이 약들로 처방 등록'));
+    await _tap(tester, find.text('확인하고 다음으로'));
+    expect(find.text('이미 추가된 약이 있어요'), findsOneWidget);
+
+    await _tap(tester, find.text('그대로 저장'));
+    // 체크하면 빼지 않으므로 버튼 문구가 바뀐다.
+    expect(find.text('빼고 저장하기'), findsNothing);
+    await _answerDuplicate(tester, '저장하기');
+
+    expect(find.text('새로 추가한 약 2개'), findsOneWidget);
+    expect(find.textContaining('건너뛰었어요'), findsNothing);
+    expect(
+      (prescriptions.saveRequests.single.single['drugs']! as List).length,
+      2,
+    );
+  });
+
+  testWidgets('09에 들어올 때 목록 읽기가 실패하면 누를 때 알리고, 다시 누르면 다시 읽는다', (tester) async {
+    final (container, _, prescriptions) = await _pumpApp(tester);
+    await _openDrugSearch(tester, container);
+    await _search(tester, '타이레놀');
+    await _tap(tester, find.bySemanticsLabel('판콜아이시럽(덱시부프로펜) 추가'));
+    prescriptions.listError = apiError(ApiErrorCode.network, '인터넷 연결을 확인해 주세요');
+    await _tap(tester, find.text('이 약들로 처방 등록'));
+
+    await _tap(tester, find.text('확인하고 다음으로'));
+    expect(find.text('처방을 저장하지 못했어요.\n인터넷 연결을 확인해 주세요'), findsOneWidget);
+    expect(prescriptions.saveRequests, isEmpty);
+
+    prescriptions.listError = null;
+    await _tap(tester, find.text('확인하고 다음으로'));
+    expect(find.text('처방을 등록했어요'), findsOneWidget);
   });
 
   testWidgets('저장 중에는 버튼이 막히고, 실패하면 09에 그대로 남아 서버 문구를 보인다', (tester) async {
@@ -375,24 +497,28 @@ void main() {
       }
     });
 
-    test('같은 품목기준코드는 한 번만, 코드가 없는 약은 그대로 넣는다', () {
-      final draft = Prescription(
-        id: 'manual-1',
-        source: PrescriptionSource.manual,
-        date: DateTime(2026, 11, 24),
-        drugs: const [
-          PrescribedDrug(name: '이미 있음', itemSeq: '202106092'),
-          PrescribedDrug(name: '새 약', itemSeq: '9'),
-          PrescribedDrug(name: '새 약 중복', itemSeq: '9'),
-          PrescribedDrug(name: '코드 없음'),
-        ],
+    test('직접 입력을 모을 때 같은 품목기준코드는 한 번만, 코드가 없는 약은 그대로 넣는다', () {
+      final skipped = SkippedDrug(
+        drug: const PrescribedDrug(name: '이미 있음', itemSeq: '202106092'),
+        registeredIn: SamplePrescriptions.sep30,
       );
-      final result = registerSkippingDuplicates(
-        [draft],
-        registered: [SamplePrescriptions.sep30],
+      final result = mergeManualEntries(
+        [
+          Prescription(
+            id: 'manual-1',
+            source: PrescriptionSource.manual,
+            date: DateTime(2026, 11, 24),
+            drugs: const [
+              PrescribedDrug(name: '새 약', itemSeq: '9'),
+              PrescribedDrug(name: '새 약 중복', itemSeq: '9'),
+              PrescribedDrug(name: '코드 없음'),
+            ],
+          ),
+        ],
+        source: PrescriptionSource.manual,
+        skipped: [skipped],
       );
       expect(result.addedDrugs.map((d) => d.name), ['새 약', '코드 없음']);
-      expect(result.skipped.single.drug.name, '이미 있음');
       expect(result.skipped.single.registeredIn.id, 'rx-20260930');
     });
 
@@ -404,19 +530,101 @@ void main() {
             date: DateTime(2026, 11, 24),
             drugs: drugs,
           );
-      final result = registerSkippingDuplicates([
+      final result = mergeManualEntries([
         entered('manual-1', const [PrescribedDrug(name: '가', itemSeq: '1')]),
         entered('manual-2', const [
           PrescribedDrug(name: '가 중복', itemSeq: '1'),
           PrescribedDrug(name: '나', itemSeq: '2'),
         ]),
-      ], registered: const []);
+      ], source: PrescriptionSource.manual);
       expect(result.added?.id, 'manual-1');
       expect(result.addedDrugs.map((d) => d.name), ['가', '나']);
 
-      final empty = registerSkippingDuplicates(const [], registered: const []);
+      final empty = mergeManualEntries(
+        const [],
+        source: PrescriptionSource.manual,
+      );
       expect(empty.added, isNull);
+      expect(empty.source, PrescriptionSource.manual);
       expect(empty.skipped, isEmpty);
+    });
+  });
+
+  group('09-E 겹친 약 찾기 (12/9 회의)', () {
+    Prescription rx(
+      String id,
+      PrescriptionSource source,
+      DateTime? date,
+      List<PrescribedDrug> drugs,
+    ) => Prescription(
+      id: id,
+      source: source,
+      date: date,
+      drugs: drugs,
+      // 촬영은 조제일을 읽은 것으로 본다(서우님 #18은 날짜 필수).
+      dispensed: source == PrescriptionSource.photo ? true : null,
+    );
+    final oct2 = DateTime(2026, 10, 2);
+
+    test('조제일이 있으면 같은 날 같은 약만, 직접 입력은 날짜 상관없이 같은 약이면 겹친다', () {
+      final registered = [
+        rx('photo', PrescriptionSource.photo, DateTime(2026, 10, 2, 15), const [
+          PrescribedDrug(name: '가나정', itemSeq: '1'),
+          PrescribedDrug(name: '다라 정'),
+          PrescribedDrug(name: '마바정', itemSeq: '3'),
+        ]),
+      ];
+      final entered = [
+        rx('new', PrescriptionSource.photo, oct2, const [
+          PrescribedDrug(name: '다른 이름', itemSeq: '1'), // 코드 같음
+          PrescribedDrug(name: '다라정', itemSeq: '2'), // 한쪽 코드 없음, 이름 같음
+          PrescribedDrug(name: '마바정', itemSeq: '4'), // 이름만 같고 코드 다름(#22)
+          PrescribedDrug(name: '새 약'),
+        ]),
+        rx('other-day', PrescriptionSource.photo, DateTime(2026, 10, 3), const [
+          PrescribedDrug(name: '가나정', itemSeq: '1'),
+        ]),
+        // 직접 입력은 날짜가 등록일이라 날짜를 보지 않는다(12/10 지호 B).
+        rx('manual', PrescriptionSource.manual, DateTime(2026, 12, 10), const [
+          PrescribedDrug(name: '가나정', itemSeq: '1'),
+        ]),
+        rx('no-date', PrescriptionSource.easyAuth, null, const [
+          PrescribedDrug(name: '가나정', itemSeq: '1'),
+        ]),
+      ];
+      final duplicates = findDuplicateDrugs(entered, registered: registered);
+      expect(duplicates.map((d) => d.drug.name), ['다른 이름', '다라정', '가나정']);
+      expect(duplicates.last.prescriptionIndex, 2);
+      expect(duplicates.first.registeredIn.id, 'photo');
+
+      final left = withoutDuplicates(entered, duplicates);
+      expect(left.first.drugs.map((d) => d.name), ['마바정', '새 약']);
+      // 약이 다 빠진 직접 입력 처방은 목록에서도 빠진다.
+      expect(left.map((p) => p.id), ['new', 'other-day', 'no-date']);
+    });
+
+    test('간편인증끼리는 비교하지 않고, 약이 다 빠진 처방은 목록에서 뺀다', () {
+      final registered = [
+        rx('old-easy', PrescriptionSource.easyAuth, oct2, const [
+          PrescribedDrug(name: '가나정', itemSeq: '1'),
+        ]),
+        rx('photo', PrescriptionSource.photo, oct2, const [
+          PrescribedDrug(name: '다라정', itemSeq: '2'),
+        ]),
+      ];
+      final entered = [
+        rx('easy-1', PrescriptionSource.easyAuth, oct2, const [
+          PrescribedDrug(name: '가나정', itemSeq: '1'),
+        ]),
+        rx('easy-2', PrescriptionSource.easyAuth, oct2, const [
+          PrescribedDrug(name: '다라정', itemSeq: '2'),
+        ]),
+      ];
+      final duplicates = findDuplicateDrugs(entered, registered: registered);
+      expect(duplicates.single.prescriptionIndex, 1);
+      expect(withoutDuplicates(entered, duplicates).map((p) => p.id), [
+        'easy-1',
+      ]);
     });
   });
 }
