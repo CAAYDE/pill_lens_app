@@ -240,8 +240,9 @@ class PrescriptionCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // 「···」 메뉴는 두지 않는다(12/5 지호). 처방 고치기, 지우기는 기획에 없고 Figma에도
-              // 이어지는 화면이 없다. 촬영 기록 카드와 모양을 맞추느라 그려졌던 것이라 같이 지웠다.
+              // 「···」 메뉴는 두지 않는다(12/5 지호). 12/10에 처방 지우기로 다시 넣었다가 12/11 C′로
+              // 다시 뺐다. 지우기는 처방 상세(1-2-C) 맨 아래에서 한다. 목록에서 잘못 눌러 지우는 길을
+              // 없애고, 약 목록을 다 본 뒤 지우게 하려고(docs/jh/devlog/2026-12-11-prescription-delete-c.md).
               PrescriptionSourceBadge(source: prescription.source),
             ],
           ),
