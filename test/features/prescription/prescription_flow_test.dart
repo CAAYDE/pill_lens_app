@@ -115,8 +115,7 @@ void main() {
     expect(find.text('[약 nodate]'), findsOneWidget);
 
     await _tap(tester, find.text('최근 1년'));
-    await _tap(tester, find.text('최근 1개월'));
-    await _tap(tester, find.text('적용하기'));
+    await _tap(tester, find.text('최근 1개월').last);
     expect(find.text('최근 1개월'), findsOneWidget);
     expect(find.text('[약 recent]'), findsOneWidget);
     expect(find.text('[약 half]'), findsNothing);
@@ -138,8 +137,7 @@ void main() {
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
     await _tap(tester, find.text('처방 내역'));
     await _tap(tester, find.text('최근 1년'));
-    await _tap(tester, find.text('최근 1개월'));
-    await _tap(tester, find.text('적용하기'));
+    await _tap(tester, find.text('최근 1개월').last);
 
     expect(find.text('기록 없음'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '처방 등록하기'), findsNothing);

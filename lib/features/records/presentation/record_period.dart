@@ -1,4 +1,4 @@
-// 2-2-f 확인 기록 기간 선택 시트(촬영 기록, 처방 내역)
+// 2-2-f 확인 기록 기간 드롭다운(촬영 기록, 처방 내역)
 // 서버 목록(#103, 처방 목록)에 기간 조건이 없어 받은 목록을 앱에서 거른다.
 // 서버에 조건이 생길 때까지 기다리지 않는다. 한 사람의 기록은 많아야 하루 몇 건이라 다 받아도
 // 무겁지 않고, 기간을 바꿀 때마다 서버를 부르지 않아도 된다. 조건이 생기면 이 거르기만 바꾸면 된다.
@@ -6,7 +6,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
-import '../../../core/widgets/app_button.dart';
 
 enum RecordPeriodKind {
   last1Month('최근 1개월', 1),
@@ -51,124 +50,70 @@ class RecordPeriod {
   int get hashCode => kind.hashCode;
 }
 
-/// 2-2-f. 고르고 「적용하기」를 누르면 새 기간, 닫으면 null.
-Future<RecordPeriod?> showRecordPeriodSheet(
-  BuildContext context,
+/// 2-2-f. [anchorContext] 칩 바로 아래에 기간 드롭다운을 연다. 누르면 바로 그 기간, 바깥을 누르면 null.
+/// 항목이 셋뿐이라 시트와 「적용하기」 대신 드롭다운으로 바꿈(12/13 지호).
+Future<RecordPeriod?> showRecordPeriodMenu(
+  BuildContext anchorContext,
   RecordPeriod current,
-) => showModalBottomSheet<RecordPeriod>(
-  context: context,
-  isScrollControlled: true,
-  backgroundColor: AppColors.bgSurface,
-  barrierColor: AppColors.scrim,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-  ),
-  builder: (context) => _RecordPeriodSheet(current: current),
-);
-
-class _RecordPeriodSheet extends StatefulWidget {
-  const _RecordPeriodSheet({required this.current});
-
-  final RecordPeriod current;
-
-  @override
-  State<_RecordPeriodSheet> createState() => _RecordPeriodSheetState();
+) async {
+  final box = anchorContext.findRenderObject()! as RenderBox;
+  final overlay =
+      Navigator.of(anchorContext).overlay!.context.findRenderObject()!
+          as RenderBox;
+  final topLeft = box.localToGlobal(
+    Offset(0, box.size.height + AppSpacing.s4),
+    ancestor: overlay,
+  );
+  final kind = await showMenu<RecordPeriodKind>(
+    context: anchorContext,
+    position: RelativeRect.fromRect(
+      topLeft & box.size,
+      Offset.zero & overlay.size,
+    ),
+    color: AppColors.bgSurface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      side: const BorderSide(color: AppColors.lineDefault),
+    ),
+    items: [
+      for (final kind in RecordPeriodKind.values)
+        PopupMenuItem(
+          value: kind,
+          height: 48,
+          child: _PeriodItem(kind: kind, selected: kind == current.kind),
+        ),
+    ],
+  );
+  return kind == null ? null : RecordPeriod(kind);
 }
 
-class _RecordPeriodSheetState extends State<_RecordPeriodSheet> {
-  late RecordPeriodKind _kind = widget.current.kind;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.s24,
-          AppSpacing.s12,
-          AppSpacing.s24,
-          AppSpacing.s16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.lineDefault,
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.s20),
-            Semantics(
-              header: true,
-              child: Text('기간 선택', style: textTheme.titleMedium),
-            ),
-            const SizedBox(height: AppSpacing.s8),
-            for (final kind in RecordPeriodKind.values)
-              _PeriodOption(
-                kind: kind,
-                selected: kind == _kind,
-                onTap: () => setState(() => _kind = kind),
-              ),
-            const SizedBox(height: AppSpacing.s16),
-            AppButton(
-              label: '적용하기',
-              onPressed: () => Navigator.of(context).pop(RecordPeriod(_kind)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PeriodOption extends StatelessWidget {
-  const _PeriodOption({
-    required this.kind,
-    required this.selected,
-    required this.onTap,
-  });
+class _PeriodItem extends StatelessWidget {
+  const _PeriodItem({required this.kind, required this.selected});
 
   final RecordPeriodKind kind;
   final bool selected;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
-      inMutuallyExclusiveGroup: true,
-      checked: selected,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Row(
-            children: [
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: selected ? AppColors.primary : AppColors.iconMuted,
+      selected: selected,
+      child: Row(
+        spacing: AppSpacing.s12,
+        children: [
+          Expanded(
+            child: Text(
+              kind.label,
+              style: textTheme.bodyLarge?.copyWith(
+                color: selected ? AppColors.primary : null,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
               ),
-              const SizedBox(width: AppSpacing.s12),
-              Expanded(
-                child: Text(
-                  kind.label,
-                  style: textTheme.bodyLarge?.copyWith(
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          // 색만으로 고른 것을 나타내지 않도록 체크 표시를 같이 둔다.
+          if (selected)
+            const Icon(Icons.check, color: AppColors.primary, size: 20),
+        ],
       ),
     );
   }

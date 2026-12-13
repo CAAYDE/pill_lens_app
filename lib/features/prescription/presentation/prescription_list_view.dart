@@ -26,11 +26,6 @@ class _PrescriptionListViewState extends ConsumerState<PrescriptionListView> {
   /// 처음에는 최근 1년(간편인증이 불러오는 범위와 같음).
   RecordPeriod _period = const RecordPeriod(RecordPeriodKind.last1Year);
 
-  Future<void> _pickPeriod() async {
-    final picked = await showRecordPeriodSheet(context, _period);
-    if (picked != null && mounted) setState(() => _period = picked);
-  }
-
   @override
   Widget build(BuildContext context) {
     final prescriptions = ref.watch(prescriptionsProvider);
@@ -39,7 +34,10 @@ class _PrescriptionListViewState extends ConsumerState<PrescriptionListView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s12,
       children: [
-        RecordFilterBar(periodLabel: _period.label, onPeriod: _pickPeriod),
+        RecordFilterBar(
+          period: _period,
+          onChanged: (period) => setState(() => _period = period),
+        ),
         ...switch (prescriptions) {
           AsyncData(:final value) when value.isEmpty => [
             const _EmptyPrescriptions(),
@@ -99,17 +97,23 @@ class _PrescriptionListViewState extends ConsumerState<PrescriptionListView> {
   }
 }
 
-/// 「최근 1년 ▾」 기간 칩. 촬영 기록 탭도 같은 모양을 쓴다.
+/// 「최근 1년 ▾」 기간 칩. 누르면 바로 아래에 기간 드롭다운이 열리고, 고르면 바로 바뀐다.
+/// 촬영 기록 탭도 같은 모양을 쓴다.
 /// 목록은 늘 최신순이라 정렬 표시와 정렬 시트(2-2-g)는 두지 않는다(11/25).
 class RecordFilterBar extends StatelessWidget {
   const RecordFilterBar({
     super.key,
-    required this.periodLabel,
-    required this.onPeriod,
+    required this.period,
+    required this.onChanged,
   });
 
-  final String periodLabel;
-  final VoidCallback onPeriod;
+  final RecordPeriod period;
+  final ValueChanged<RecordPeriod> onChanged;
+
+  Future<void> _open(BuildContext chipContext) async {
+    final picked = await showRecordPeriodMenu(chipContext, period);
+    if (picked != null && picked != period) onChanged(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -118,35 +122,37 @@ class RecordFilterBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          Material(
-            color: AppColors.bgSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              side: const BorderSide(color: Color(0xFFC9CED5)),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              onTap: onPeriod,
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  spacing: AppSpacing.s8,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/icons/calendar_days.svg',
-                      width: 16,
-                      height: 16,
-                      excludeFromSemantics: true,
-                    ),
-                    Text(periodLabel, style: textTheme.bodySmall),
-                    SvgPicture.asset(
-                      'assets/icons/chevron_down.svg',
-                      width: 14,
-                      height: 14,
-                      excludeFromSemantics: true,
-                    ),
-                  ],
+          Builder(
+            builder: (chipContext) => Material(
+              color: AppColors.bgSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                side: const BorderSide(color: Color(0xFFC9CED5)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: () => _open(chipContext),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    spacing: AppSpacing.s8,
+                    children: [
+                      SvgPicture.asset(
+                        'assets/icons/calendar_days.svg',
+                        width: 16,
+                        height: 16,
+                        excludeFromSemantics: true,
+                      ),
+                      Text(period.label, style: textTheme.bodySmall),
+                      SvgPicture.asset(
+                        'assets/icons/chevron_down.svg',
+                        width: 14,
+                        height: 14,
+                        excludeFromSemantics: true,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

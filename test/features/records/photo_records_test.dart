@@ -137,18 +137,20 @@ void main() {
     expect(container.read(routerProvider).state.name, Routes.records);
   });
 
-  testWidgets('기간 시트는 최근 1개월, 6개월, 1년만 고른다 (2-2-f)', (tester) async {
+  testWidgets('기간 드롭다운은 최근 1개월, 6개월, 1년만 있고 누르면 바로 바뀐다 (2-2-f)', (
+    tester,
+  ) async {
     final items = _recordsAroundNow();
     await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
 
     await _tap(tester, find.text('최근 1개월'));
-    expect(find.text('기간 선택'), findsOneWidget);
+    // 드롭다운이 열려 칩과 메뉴에 같은 글자가 둘 보인다.
+    expect(find.text('최근 1개월'), findsNWidgets(2));
     expect(find.text('최근 6개월'), findsOneWidget);
     expect(find.text('최근 1년'), findsOneWidget);
     expect(find.text('전체 기간'), findsNothing);
     expect(find.textContaining('직접'), findsNothing);
-    await _tap(tester, find.text('최근 6개월'));
-    await _tap(tester, find.text('적용하기'));
+    await _tap(tester, find.text('최근 6개월').last);
 
     expect(find.text('최근 6개월'), findsOneWidget);
     expect(find.text(_title(items[0].takenAt)), findsOneWidget);
@@ -156,10 +158,16 @@ void main() {
     expect(find.text(_title(items[2].takenAt)), findsNothing);
 
     await _tap(tester, find.text('최근 6개월'));
-    await _tap(tester, find.text('최근 1년'));
-    await _tap(tester, find.text('적용하기'));
+    await _tap(tester, find.text('최근 1년').last);
     expect(find.text(_title(items[2].takenAt)), findsOneWidget);
     expect(find.text(_title(items[3].takenAt)), findsNothing);
+
+    // 바깥을 누르면 바뀌지 않고 닫힌다.
+    await _tap(tester, find.text('최근 1년'));
+    await tester.tapAt(const Offset(10, 800));
+    await tester.pumpAndSettle();
+    expect(find.text('최근 1년'), findsOneWidget);
+    expect(find.text('최근 1개월'), findsNothing);
   });
 
   test('기간은 오늘에서 N달 전 같은 날부터다', () {

@@ -31,11 +31,6 @@ class _PhotoRecordsViewState extends ConsumerState<PhotoRecordsView> {
   /// 제목을 고치고 있는 기록 id(2-2-a). 한 번에 하나만.
   String? _editingId;
 
-  Future<void> _pickPeriod() async {
-    final picked = await showRecordPeriodSheet(context, _period);
-    if (picked != null && mounted) setState(() => _period = picked);
-  }
-
   @override
   Widget build(BuildContext context) {
     final records = ref.watch(medicationRecordsProvider);
@@ -44,7 +39,10 @@ class _PhotoRecordsViewState extends ConsumerState<PhotoRecordsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s12,
       children: [
-        RecordFilterBar(periodLabel: _period.label, onPeriod: _pickPeriod),
+        RecordFilterBar(
+          period: _period,
+          onChanged: (period) => setState(() => _period = period),
+        ),
         ...switch (records) {
           AsyncData(:final value) when value.isEmpty => [const _EmptyRecords()],
           AsyncData(:final value) => _grouped(
