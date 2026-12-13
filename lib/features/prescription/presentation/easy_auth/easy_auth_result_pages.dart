@@ -48,7 +48,7 @@ class EasyAuthFailedPage extends ConsumerWidget {
                 onPressed: () =>
                     context.pushReplacementNamed(Routes.easyAuthApp),
               ),
-              // TODO(05-B, 05-C): 처방전 촬영과 직접 입력 화면이 생기면 연결한다.
+              // TODO(05-B): 처방전 촬영(서우님 #18)이 머지되면 연결한다.
               AppButton(
                 label: '처방전 사진 찍기',
                 kind: AppButtonKind.secondary,
@@ -57,7 +57,7 @@ class EasyAuthFailedPage extends ConsumerWidget {
               AppButton(
                 label: '약품명 직접 입력',
                 kind: AppButtonKind.secondary,
-                onPressed: () => showAppToast(context, '준비 중이에요'),
+                onPressed: () => switchEasyAuthToSearch(context, ref),
               ),
               AppButton(
                 label: '나중에 하기',
