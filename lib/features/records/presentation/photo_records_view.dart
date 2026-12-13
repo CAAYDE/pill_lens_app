@@ -25,7 +25,8 @@ class PhotoRecordsView extends ConsumerStatefulWidget {
 }
 
 class _PhotoRecordsViewState extends ConsumerState<PhotoRecordsView> {
-  RecordPeriod _period = const RecordPeriod.thisMonth();
+  /// 처음에는 최근 1개월.
+  RecordPeriod _period = const RecordPeriod(RecordPeriodKind.last1Month);
 
   /// 제목을 고치고 있는 기록 id(2-2-a). 한 번에 하나만.
   String? _editingId;
@@ -43,10 +44,7 @@ class _PhotoRecordsViewState extends ConsumerState<PhotoRecordsView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s12,
       children: [
-        RecordFilterBar(
-          periodLabel: _period.chipLabel(now),
-          onPeriod: _pickPeriod,
-        ),
+        RecordFilterBar(periodLabel: _period.label, onPeriod: _pickPeriod),
         ...switch (records) {
           AsyncData(:final value) when value.isEmpty => [const _EmptyRecords()],
           AsyncData(:final value) => _grouped(

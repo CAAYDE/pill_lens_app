@@ -87,6 +87,64 @@ void main() {
     });
   }
 
+  testWidgets('처방 내역은 최근 1년부터 보이고 기간 시트로 줄인다 (2-2-f)', (tester) async {
+    final now = DateTime.now();
+    Prescription at(String id, DateTime? date) => Prescription(
+      id: id,
+      source: PrescriptionSource.manual,
+      date: date,
+      drugs: [PrescribedDrug(name: '[약 $id]')],
+    );
+    await _pumpApp(
+      tester,
+      prescriptions: [
+        at('recent', DateTime(now.year, now.month, now.day - 3)),
+        at('half', DateTime(now.year, now.month - 3, 15)),
+        at('old', DateTime(now.year - 2, now.month, 1)),
+        at('nodate', null),
+      ],
+    );
+    await _tap(tester, find.bySemanticsLabel('확인 기록'));
+    await _tap(tester, find.text('처방 내역'));
+
+    expect(find.text('최근 1년'), findsOneWidget);
+    expect(find.text('[약 recent]'), findsOneWidget);
+    expect(find.text('[약 half]'), findsOneWidget);
+    expect(find.text('[약 old]'), findsNothing);
+    // 날짜가 없는 처방은 기간과 상관없이 보인다.
+    expect(find.text('[약 nodate]'), findsOneWidget);
+
+    await _tap(tester, find.text('최근 1년'));
+    await _tap(tester, find.text('최근 1개월'));
+    await _tap(tester, find.text('적용하기'));
+    expect(find.text('최근 1개월'), findsOneWidget);
+    expect(find.text('[약 recent]'), findsOneWidget);
+    expect(find.text('[약 half]'), findsNothing);
+  });
+
+  testWidgets('고른 기간에 처방이 없으면 기록 없음만 보인다', (tester) async {
+    final now = DateTime.now();
+    await _pumpApp(
+      tester,
+      prescriptions: [
+        Prescription(
+          id: 'half',
+          source: PrescriptionSource.manual,
+          date: DateTime(now.year, now.month - 3, 15),
+          drugs: const [PrescribedDrug(name: '[약 half]')],
+        ),
+      ],
+    );
+    await _tap(tester, find.bySemanticsLabel('확인 기록'));
+    await _tap(tester, find.text('처방 내역'));
+    await _tap(tester, find.text('최근 1년'));
+    await _tap(tester, find.text('최근 1개월'));
+    await _tap(tester, find.text('적용하기'));
+
+    expect(find.text('기록 없음'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '처방 등록하기'), findsNothing);
+  });
+
   testWidgets('처방이 없으면 등록 안내가 뜨고 05-M으로 간다 (1-2-e)', (tester) async {
     await _pumpApp(tester, prescriptions: const []);
     await _tap(tester, find.bySemanticsLabel('확인 기록'));

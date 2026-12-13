@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
-import '../../../core/widgets/app_toast.dart';
+import '../../records/presentation/record_period.dart';
 import '../domain/prescription_models.dart';
 import 'prescription_providers.dart';
 
@@ -14,28 +14,43 @@ import 'prescription_providers.dart';
 const _previewDrugCount = 3;
 
 /// 확인 기록 화면의 처방 내역 탭 본문. 바깥 스크롤 안에 넣는다.
-class PrescriptionListView extends ConsumerWidget {
+class PrescriptionListView extends ConsumerStatefulWidget {
   const PrescriptionListView({super.key});
 
-  void _pending(BuildContext context) => showAppToast(context, '준비 중이에요');
+  @override
+  ConsumerState<PrescriptionListView> createState() =>
+      _PrescriptionListViewState();
+}
+
+class _PrescriptionListViewState extends ConsumerState<PrescriptionListView> {
+  /// 처음에는 최근 1년(간편인증이 불러오는 범위와 같음).
+  RecordPeriod _period = const RecordPeriod(RecordPeriodKind.last1Year);
+
+  Future<void> _pickPeriod() async {
+    final picked = await showRecordPeriodSheet(context, _period);
+    if (picked != null && mounted) setState(() => _period = picked);
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final prescriptions = ref.watch(prescriptionsProvider);
+    final now = DateTime.now();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s12,
       children: [
-        // TODO(2-2-f): 기간 시트가 생기면 연결한다.
-        RecordFilterBar(
-          periodLabel: '최근 1년',
-          onPeriod: () => _pending(context),
-        ),
+        RecordFilterBar(periodLabel: _period.label, onPeriod: _pickPeriod),
         ...switch (prescriptions) {
           AsyncData(:final value) when value.isEmpty => [
             const _EmptyPrescriptions(),
           ],
-          AsyncData(:final value) => _grouped(context, value),
+          // 날짜가 없는 처방은 기간과 상관없이 늘 보인다(숨기지 않음).
+          AsyncData(:final value) => _grouped(
+            context,
+            value
+                .where((p) => p.date == null || _period.contains(p.date!, now))
+                .toList(),
+          ),
           AsyncError() => [
             _LoadFailed(onRetry: () => ref.invalidate(prescriptionsProvider)),
           ],
@@ -52,6 +67,7 @@ class PrescriptionListView extends ConsumerWidget {
 
   /// 달마다 「2026년 9월 2건」 머리를 붙인다. 목록은 이미 최신순이다.
   List<Widget> _grouped(BuildContext context, List<Prescription> items) {
+    if (items.isEmpty) return [const _EmptyPrescriptions(filtered: true)];
     final widgets = <Widget>[];
     DateTime? month;
     var firstGroup = true;
@@ -77,9 +93,7 @@ class PrescriptionListView extends ConsumerWidget {
           ),
         );
       }
-      widgets.add(
-        PrescriptionCard(prescription: item),
-      );
+      widgets.add(PrescriptionCard(prescription: item));
     }
     return widgets;
   }
@@ -383,7 +397,10 @@ class DrugRow extends StatelessWidget {
 
 /// 1-2-e 처방 없음.
 class _EmptyPrescriptions extends StatelessWidget {
-  const _EmptyPrescriptions();
+  const _EmptyPrescriptions({this.filtered = false});
+
+  /// 처방은 있는데 고른 기간 안에 없을 때. 촬영 기록 탭처럼 「기록 없음」만 보인다.
+  final bool filtered;
 
   @override
   Widget build(BuildContext context) {
@@ -417,27 +434,29 @@ class _EmptyPrescriptions extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s12),
           Text(
-            '등록된 처방이 없어요',
+            filtered ? '기록 없음' : '등록된 처방이 없어요',
             textAlign: TextAlign.center,
             style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: AppSpacing.s12),
-          Text(
-            '처방전 촬영, 약 이름 검색, 간편인증으로\n등록할 수 있어요.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
+          if (!filtered) ...[
+            const SizedBox(height: AppSpacing.s12),
+            Text(
+              '처방전 촬영, 약 이름 검색, 간편인증으로\n등록할 수 있어요.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          FilledButton(
-            onPressed: () => context.pushNamed(Routes.prescriptionAdd),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              textStyle: textTheme.labelMedium,
+            const SizedBox(height: AppSpacing.s16),
+            FilledButton(
+              onPressed: () => context.pushNamed(Routes.prescriptionAdd),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                textStyle: textTheme.labelMedium,
+              ),
+              child: const Text('처방 등록하기'),
             ),
-            child: const Text('처방 등록하기'),
-          ),
+          ],
         ],
       ),
     );
