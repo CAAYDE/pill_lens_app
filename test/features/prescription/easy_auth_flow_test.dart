@@ -219,6 +219,29 @@ void main() {
     expect(next().onPressed, isNotNull);
   });
 
+  testWidgets('05-A 화살표는 동의 전문을 열고, 동의하기를 누르면 체크된다', (tester) async {
+    await _pumpApp(tester);
+    await _tap(tester, find.bySemanticsLabel('마이페이지'));
+    await _tap(tester, find.text('처방 추가'));
+    await _tap(tester, find.text('다음'));
+
+    Checkbox box(int i) => tester.widget<Checkbox>(find.byType(Checkbox).at(i));
+    await _tap(tester, find.bySemanticsLabel('(필수) 민감정보 처리 동의 전문 보기'));
+    expect(find.text('처리하는 민감정보'), findsOneWidget);
+    // 닫기만 하면 체크하지 않는다.
+    await _tap(tester, find.byTooltip('닫기'));
+    expect(box(1).value, isFalse);
+
+    await _tap(tester, find.bySemanticsLabel('(필수) 처방 정보 조회와 이용 동의 전문 보기'));
+    expect(
+      find.textContaining('주민등록번호는 조회 요청에 전달만 하고 저장하지 않아요'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('동의하기'));
+    expect(box(0).value, isTrue);
+    expect(box(1).value, isFalse);
+  });
+
   testWidgets('처방 추가에서 불러오면 승인될 때까지 5초마다 다시 묻고, '
       '확인하면 처방 내역과 홈에 보인다', (tester) async {
     final repository = await _pumpApp(tester);
