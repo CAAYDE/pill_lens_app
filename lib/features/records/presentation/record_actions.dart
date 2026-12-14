@@ -1,5 +1,6 @@
 // 2-2-a 기록 제목 편집, 2-2-d 기록 지우기 팝업. 촬영 기록 목록(2)과 기록 상세(2-2-c)가 같이 쓴다.
-// 제목 수정, 삭제 API가 아직 없어(백엔드 #103 「나중에 할 것」) 지금은 「준비 중」으로 안내하고 바꾸지 않는다.
+// 제목 수정, 삭제는 백엔드 #105(12/12). 다른 기기에서 이미 지운 기록(MEDICATION_RECORD_NOT_FOUND)은
+// 지우기면 지운 것으로 보고, 제목 바꾸기면 서버 문구를 보인 뒤 목록을 새로 읽는다.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,13 +10,14 @@ import '../../../core/network/api_error.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../domain/medication_record.dart';
-import '../domain/medication_record_repository.dart';
 import 'record_providers.dart';
 
-/// 기록 제목 최대 글자 수(앱이 정함, 서버 계약이 생기면 맞춘다).
+/// 기록 제목 최대 글자 수. 서버 #105도 30자.
 const recordTitleMaxLength = 30;
 
-/// 제목을 바꾼다. 바꿨으면 true.
+/// 제목을 바꾼다. 바꿨거나 바꿀 게 없으면 true.
+/// 칸을 비우고 저장하면 제목을 지워 확인 시각으로 되돌린다(서버 #105, null이면 제목 지움).
+/// 전에는 비우면 아무것도 안 했는데, 그러면 한 번 바꾼 제목을 날짜로 되돌릴 길이 없다.
 Future<bool> renameRecord(
   BuildContext context,
   WidgetRef ref,
@@ -23,16 +25,20 @@ Future<bool> renameRecord(
   String title,
 ) async {
   final trimmed = title.trim();
-  if (trimmed.isEmpty || trimmed == recordTitle(record)) return true;
+  final String? next = trimmed.isEmpty ? null : trimmed;
+  final unchanged = next == null
+      ? record.title == null
+      : next == recordTitle(record);
+  if (unchanged) return true;
   try {
     await ref
         .read(medicationRecordRepositoryProvider)
-        .renameRecord(record.id, trimmed);
-  } on RecordEditUnavailable {
-    if (context.mounted) showAppToast(context, '제목 바꾸기는 아직 준비 중이에요');
-    return false;
+        .renameRecord(record.id, next);
   } on ApiException catch (error) {
     if (context.mounted) showAppToast(context, error.message);
+    if (error.code == ApiErrorCode.medicationRecordNotFound) {
+      ref.invalidate(medicationRecordsProvider);
+    }
     return false;
   }
   ref.invalidate(medicationRecordsProvider);
@@ -60,12 +66,12 @@ Future<bool> confirmDeleteRecord(
   if (!confirmed || !context.mounted) return false;
   try {
     await ref.read(medicationRecordRepositoryProvider).deleteRecord(recordId);
-  } on RecordEditUnavailable {
-    fail('기록 지우기는 아직 준비 중이에요');
-    return false;
   } on ApiException catch (error) {
-    fail(error.message);
-    return false;
+    // 다른 기기에서 이미 지웠으면 사용자가 원한 결과와 같으니 지운 것으로 본다(처방 지우기와 같음).
+    if (error.code != ApiErrorCode.medicationRecordNotFound) {
+      fail(error.message);
+      return false;
+    }
   }
   ref.invalidate(medicationRecordsProvider);
   if (context.mounted) showAppToast(context, '기록을 지웠어요');
@@ -109,7 +115,7 @@ class _RecordTitleEditorState extends ConsumerState<RecordTitleEditor> {
     await renameRecord(context, ref, widget.record, _controller.text);
     if (!mounted) return;
     setState(() => _busy = false);
-    // 준비 중이어도 편집은 끝낸다(제목은 그대로).
+    // 실패해도 편집은 끝낸다(제목은 그대로, 문구는 토스트로).
     widget.onDone();
   }
 

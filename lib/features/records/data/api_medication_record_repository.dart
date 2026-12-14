@@ -3,7 +3,7 @@ import '../../capture/data/api_identify_repository.dart';
 import '../domain/medication_record.dart';
 import '../domain/medication_record_repository.dart';
 
-/// 복용 기록 저장, 목록 API(🔒, 백엔드 #102, #103).
+/// 복용 기록 저장, 목록, 제목 수정, 삭제 API(🔒, 백엔드 #102, #103, #105).
 class ApiMedicationRecordRepository implements MedicationRecordRepository {
   ApiMedicationRecordRepository(this._client);
 
@@ -36,18 +36,17 @@ class ApiMedicationRecordRepository implements MedicationRecordRepository {
     decode: (data) => '${(data! as Map<String, dynamic>)['id']}',
   );
 
-  // 제목 수정, 삭제는 API를 지어내서 부르지 않는다(CLAUDE.md 1-3). 화면(2-2-a, 2-2-d)은 Figma대로
-  // 만들어 두고 여기서 RecordEditUnavailable을 던져 「준비 중」으로 안내한다. API가 생기면 이 두
-  // 메서드만 바꾸면 된다.
-  // TODO(api): 백엔드 미구현, 계약 확정 후 교체 (복용 기록 제목 필드와 수정 API, 백엔드에 요청 예정)
+  // null을 보내면 서버가 제목을 지운다(#105). 빈 문자열도 같지만 뜻이 분명하게 null로 보낸다.
   @override
-  Future<void> renameRecord(String id, String title) async =>
-      throw const RecordEditUnavailable();
+  Future<void> renameRecord(String id, String? title) => _client.patch(
+    '$_path/${Uri.encodeComponent(id)}',
+    body: {'title': title},
+    decode: (_) {},
+  );
 
-  // TODO(api): 백엔드 미구현, 계약 확정 후 교체 (#103 「나중에 할 것」의 복용 기록 삭제)
   @override
-  Future<void> deleteRecord(String id) async =>
-      throw const RecordEditUnavailable();
+  Future<void> deleteRecord(String id) =>
+      _client.delete('$_path/${Uri.encodeComponent(id)}', decode: (_) {});
 }
 
 /// 목록 응답의 기록 한 건.
@@ -55,6 +54,11 @@ MedicationRecord medicationRecordFromJson(Map<String, dynamic> json) =>
     MedicationRecord(
       id: '${json['id']}',
       takenAt: DateTime.parse(json['takenAt'] as String),
+      // #105부터 내려옴. 저장 때는 늘 null이고, 비어 있으면 화면이 확인 시각을 보인다.
+      title: switch (json['title']) {
+        final String title when title.trim().isNotEmpty => title,
+        _ => null,
+      },
       drugs: [
         for (final item in json['drugs'] as List<dynamic>? ?? const [])
           _drugFromJson(item as Map<String, dynamic>),

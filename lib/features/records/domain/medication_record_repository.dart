@@ -1,6 +1,6 @@
 import 'medication_record.dart';
 
-/// 서버에 저장된 내 복용 기록(백엔드 #102, #103).
+/// 서버에 저장된 내 복용 기록(백엔드 #102, #103, #105).
 /// 실패하면 ApiException을 던진다. 화면은 error.code로 분기한다.
 abstract interface class MedicationRecordRepository {
   /// 최신순(확인 시각, 같으면 나중에 저장한 것). 순서는 서버가 정한다.
@@ -12,15 +12,10 @@ abstract interface class MedicationRecordRepository {
     required List<RecordDrugInput> drugs,
   });
 
-  /// 2-2-a 기록 제목 바꾸기. 서버 API가 아직 없으면 [RecordEditUnavailable].
-  Future<void> renameRecord(String id, String title);
+  /// 2-2-a 기록 제목 바꾸기. [title]이 null이면 제목을 지워 화면이 다시 확인 시각을 보인다.
+  /// 서버가 앞뒤 공백을 지우고 30자까지 받는다. 없는 기록이면 MEDICATION_RECORD_NOT_FOUND.
+  Future<void> renameRecord(String id, String? title);
 
-  /// 2-2-d 기록 지우기. 서버 API가 아직 없으면 [RecordEditUnavailable].
+  /// 2-2-d 기록과 그 안의 약을 지운다. 없는 기록이면 MEDICATION_RECORD_NOT_FOUND.
   Future<void> deleteRecord(String id);
-}
-
-/// 제목 수정, 삭제 API가 아직 없어 할 수 없을 때(백엔드 #103 「나중에 할 것」).
-/// 화면은 「준비 중」으로 안내하고 아무것도 바꾸지 않는다.
-class RecordEditUnavailable implements Exception {
-  const RecordEditUnavailable();
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pilllens/app/theme/app_colors.dart';
 import 'package:pilllens/core/widgets/app_bottom_nav.dart';
 
 Future<void> _pump(WidgetTester tester, double scale) async {
@@ -18,6 +19,39 @@ Future<void> _pump(WidgetTester tester, double scale) async {
 }
 
 void main() {
+  testWidgets('탭이 바뀌면 선택 캡슐의 앞쪽이 먼저 움직인다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: AppBottomNav(
+            current: AppTab.history,
+            previousTab: AppTab.home,
+            onTap: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    final pill = find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == AppColors.primaryTint,
+    );
+    final initial = tester.getRect(pill);
+    await tester.pump(const Duration(milliseconds: 50));
+    final moving = tester.getRect(pill);
+    expect(moving.left, greaterThan(initial.left));
+    expect(moving.width, greaterThan(initial.width));
+    await tester.pumpAndSettle();
+    final settled = tester.getRect(pill);
+    expect(settled.width, closeTo(initial.width, 0.1));
+    expect(
+      settled.center.dx,
+      closeTo(tester.getCenter(find.text('확인 기록')).dx, 0.1),
+    );
+  });
+
   for (final (scale, barHeight) in const [
     (1.0, 68.0),
     (1.3, 74.0),

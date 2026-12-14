@@ -121,6 +121,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                               // 비밀번호는 이메일로 가입한 계정에만 있다.
                               if (hasEmailLogin)
                                 OutlinedButton(
+                                  clipBehavior: Clip.none,
                                   onPressed: _saving
                                       ? null
                                       : () => context.pushNamed(

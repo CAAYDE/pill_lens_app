@@ -321,6 +321,7 @@ class _ResultCard extends StatelessWidget {
               width: _toggleWidth,
               child: added
                   ? FilledButton.tonal(
+                      clipBehavior: Clip.none,
                       onPressed: onToggle,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(_toggleWidth, 44),
@@ -331,6 +332,7 @@ class _ResultCard extends StatelessWidget {
                       child: const Text('추가됨'),
                     )
                   : OutlinedButton(
+                      clipBehavior: Clip.none,
                       onPressed: onToggle,
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(_toggleWidth, 44),
