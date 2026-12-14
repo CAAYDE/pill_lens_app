@@ -16,7 +16,6 @@ import java.io.File
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         // OCR runs serially off the UI thread, including after a Dart timeout.
@@ -30,7 +29,9 @@ class MainActivity : FlutterFragmentActivity() {
                 recognizeMlKit(call.argument<String>("imagePath"), result)
                 return@setMethodCallHandler
             }
-            if (call.method != "extractHocr") {
+            if (call.method != "extractHocr" ||
+                (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0
+            ) {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
@@ -102,6 +103,14 @@ class MainActivity : FlutterFragmentActivity() {
                                                     "text" to line.text,
                                                     "bbox" to box?.let {
                                                         listOf(it.left, it.top, it.right, it.bottom)
+                                                    },
+                                                    "elements" to line.elements.map { element ->
+                                                        mapOf(
+                                                            "text" to element.text,
+                                                            "bbox" to element.boundingBox?.let {
+                                                                listOf(it.left, it.top, it.right, it.bottom)
+                                                            },
+                                                        )
                                                     },
                                                 )
                                             }

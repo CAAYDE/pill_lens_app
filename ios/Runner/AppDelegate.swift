@@ -52,7 +52,11 @@ import MLKitTextRecognitionKorean
             block.lines.map { line in
               ["block": blockIndex, "text": line.text, "bbox": [
                 line.frame.minX, line.frame.minY, line.frame.maxX, line.frame.maxY
-              ]] as [String: Any]
+              ], "elements": line.elements.map { element in
+                ["text": element.text, "bbox": [
+                  element.frame.minX, element.frame.minY, element.frame.maxX, element.frame.maxY
+                ]] as [String: Any]
+              }] as [String: Any]
             }
           }
           let payload: [String: Any] = [

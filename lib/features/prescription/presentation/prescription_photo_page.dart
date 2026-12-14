@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -30,34 +29,16 @@ class PrescriptionPhotoPage extends ConsumerStatefulWidget {
       _PrescriptionPhotoPageState();
 }
 
-enum _OptionalDrugStep {
-  effect('약효'),
-  dosing('투약 정보');
-
-  const _OptionalDrugStep(this.label);
-  final String label;
-
-  Iterable<_OptionalDrugField> get fields =>
-      _OptionalDrugField.values.where((field) => field.step == this);
-}
-
 enum _OptionalDrugField {
-  effect(_OptionalDrugStep.effect, '약효', 200),
-  oneDose(_OptionalDrugStep.dosing, '1회 투약량', 20, example: '예: 0.5'),
-  dailyDoses(_OptionalDrugStep.dosing, '1일 투여횟수', 20, example: '예: 3회'),
-  totalDosingDays(_OptionalDrugStep.dosing, '총 투약일수', 20, example: '예: 3일');
+  oneDose('1회 투약량', 20, example: '예: 0.5'),
+  dailyDoses('1일 투여횟수', 20, example: '예: 3회'),
+  totalDosingDays('총 투약일수', 20, example: '예: 3일');
 
-  const _OptionalDrugField(
-    this.step,
-    this.label,
-    this.maxLength, {
-    this.example,
-  });
+  const _OptionalDrugField(this.label, this.maxLength, {required this.example});
 
-  final _OptionalDrugStep step;
   final String label;
   final int maxLength;
-  final String? example;
+  final String example;
 
   bool get isCount => this == dailyDoses || this == totalDosingDays;
 
@@ -77,23 +58,23 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
   PrescribedDrug? _selectedDrug;
   int? _optionalDrugIndex;
   final _detailValues = <_OptionalDrugField, String>{};
-  _OptionalDrugField _initialDetailField = _OptionalDrugField.effect;
-  _OptionalDrugField _detailField = _OptionalDrugField.effect;
+  _OptionalDrugField _detailField = _OptionalDrugField.oneDose;
   bool _showSteps = false;
   bool _manualQuery = false;
   Timer? _searchDebounce;
   String _query = '';
-  bool _attempted = false;
-  bool _allowInput = false;
   ui.Image? _photo;
-  _HighlightStroke? _selection;
+  List<_RecognizedWord> _words = const [];
+  final _selectedWords = <_RecognizedWord>{};
+  String? _ocrMessage;
   bool _busy = false;
   bool _selectingDate = false;
   String _dateText = '';
+  DateTime? _recognizedDate;
+  bool _editingDate = false;
   String? _error;
-  _HighlightStroke? _draftStroke;
   final _pointers = <int, Offset>{};
-  bool _moveMode = false;
+  bool _pinching = false;
   double _zoom = 1;
   Offset _photoOffset = Offset.zero;
 
@@ -138,20 +119,23 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       final previous = _photo;
       setState(() {
         _photo = photo;
-        _moveMode = false;
         _zoom = 1;
         _photoOffset = Offset.zero;
         _pointers.clear();
-        _draftStroke = null;
+        _words = const [];
+        _ocrMessage = null;
         _drugs.clear();
         _optionalDrugIndex = null;
         _detailValues.clear();
         _showSteps = true;
         _resetSelection();
         _dateText = '';
+        _recognizedDate = null;
         _selectingDate = false;
       });
       previous?.dispose();
+      await _recognizePhoto(photo);
+      if (mounted) _showDate();
     } on Exception {
       if (mounted) setState(() => _error = '사진을 열지 못했어요. 다른 사진으로 시도해 주세요.');
     } finally {
@@ -164,118 +148,117 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     }
   }
 
-  Future<void> _readSelection(ui.Image photo, _HighlightStroke stroke) async {
-    final scale = photo.width.toDouble();
-    final path = stroke.pathAtScale(scale);
-    final brushWidth = stroke.width * scale;
-    final bounds = path.getBounds().inflate(brushWidth / 2 + 8);
-    final photoBounds = Rect.fromLTWH(0, 0, scale, photo.height.toDouble());
-    final clipped = bounds.intersect(photoBounds);
-    final crop = Rect.fromLTRB(
-      clipped.left.floorToDouble(),
-      clipped.top.floorToDouble(),
-      clipped.right.ceilToDouble(),
-      clipped.bottom.ceilToDouble(),
-    );
-    FocusScope.of(context).unfocus();
-    _searchDebounce?.cancel();
-    setState(() {
-      _busy = true;
-      _error = null;
-      _draftStroke = null;
-      _selection = stroke;
-      _allowInput = _allowInput || _attempted;
-      _attempted = true;
-      _selectedDrug = null;
-      _manualQuery = false;
-      _query = '';
-      if (_pendingDrug == null) _text.clear();
-    });
-
+  Future<void> _recognizePhoto(ui.Image photo) async {
     Directory? temporary;
     try {
-      final recorder = ui.PictureRecorder();
-      final destination = Offset.zero & crop.size;
-      final canvas = Canvas(recorder);
-      canvas.drawRect(destination, Paint()..color = Colors.white);
-      canvas.saveLayer(destination, Paint());
-      canvas.drawPath(
-        path.shift(-crop.topLeft),
-        _highlightPaint(brushWidth, Colors.black),
-      );
-      // Source-in keeps the photo only where the brush deposited its mask.
-      canvas.drawImageRect(
-        photo,
-        crop,
-        destination,
-        Paint()..blendMode = BlendMode.srcIn,
-      );
-      canvas.restore();
-      final picture = recorder.endRecording();
-      final ui.Image cropped;
-      try {
-        cropped = await picture.toImage(
-          crop.width.toInt(),
-          crop.height.toInt(),
-        );
-      } finally {
-        picture.dispose();
-      }
-      final ByteData? png;
-      try {
-        png = await cropped.toByteData(format: ui.ImageByteFormat.png);
-      } finally {
-        cropped.dispose();
-      }
-      if (png == null) throw StateError('Could not encode the selected area');
+      // Use the same pixels for OCR and the preview so EXIF rotation
+      // cannot put the boxes on a different part of the photo.
+      final png = await photo.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw const FormatException('Could not encode photo');
       if (!mounted) return;
-
-      temporary = await Directory.systemTemp.createTemp('prescription_crop_');
-      final file = await File('${temporary.path}/selection.png').writeAsBytes(
+      temporary = await Directory.systemTemp.createTemp('prescription_ocr_');
+      final file = await File('${temporary.path}/photo.png').writeAsBytes(
         png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
       );
       if (!mounted) return;
-      final ocr = await runOcr(
+      final result = await runOcr(
         file.path,
         language: 'kor+eng',
         engine: OcrEngineChoice.mlKit,
-      );
+      ).timeout(const Duration(seconds: 45));
       if (!mounted) return;
-      final value = ocr.text.trim();
+      final words = _recognizedWords(result.layout, photo);
       setState(() {
-        if (_pendingDrug != null) {
-          if (value.isEmpty) {
-            _error = _retryMessage;
-          } else {
-            _text.text = value;
-          }
-        } else if (_selectingDate) {
-          final date = _parseDate(value);
-          _text.text = _formatDate(date) ?? (_allowInput ? value : '');
-          if (date == null) _error = _retryMessage;
-        } else {
-          _query = _searchQuery(value);
-          if (_allowInput) _text.text = _query;
-          if (_query.isEmpty) _error = _retryMessage;
-        }
+        _words = words;
+        _recognizedDate = _dateFromOcr(result.text);
+        if (words.isEmpty) _ocrMessage = '사진에서 글자를 찾지 못했어요.';
       });
-    } on Object {
-      if (mounted) setState(() => _error = _retryMessage);
+    } on Exception {
+      if (mounted) {
+        setState(() => _ocrMessage = '사진의 글자를 인식하지 못했어요.');
+      }
     } finally {
       try {
         await temporary?.delete(recursive: true);
       } on FileSystemException {
         // The temporary directory may have already been cleared.
       }
-      if (mounted) setState(() => _busy = false);
     }
   }
 
-  String get _retryMessage => _pendingDrug != null
-      ? '글자를 읽지 못했어요. 다시 칠하거나 직접 입력해 주세요.'
-      : _selectingDate
-      ? '날짜를 읽지 못했어요. 날짜를 다시 칠해 주세요.'
-      : '약품명을 읽지 못했어요. 약품명을 다시 칠해 주세요.';
+  void _toggleWords(Iterable<_RecognizedWord> words) {
+    if (_busy || _pinching) return;
+    FocusScope.of(context).unfocus();
+    _searchDebounce?.cancel();
+    setState(() {
+      if (words.every(_selectedWords.contains)) {
+        _selectedWords.removeAll(words);
+      } else {
+        _selectedWords.addAll(words);
+      }
+      final value = _selectionText();
+      _error = null;
+      if (_pendingDrug != null) {
+        _text.text = value;
+      } else if (_selectingDate) {
+        _text.text =
+            _formatDate(_parseDate(value) ?? _dateFromOcr(value)) ?? value;
+      } else {
+        _selectedDrug = null;
+        _manualQuery = false;
+        _query = _searchQuery(value);
+        _text.text = _query;
+      }
+    });
+  }
+
+  String _selectionText() {
+    final lines = <int, List<_RecognizedWord>>{};
+    for (final word in _words) {
+      (lines[word.lineIndex] ??= []).add(word);
+    }
+    final selectedLines = <String>[];
+    for (final line in lines.values) {
+      final selected = line.where(_selectedWords.contains).toList();
+      if (selected.isEmpty) continue;
+      selectedLines.add(
+        selected.length == line.length
+            ? line.first.lineText
+            : selected.map((word) => word.text).join(' '),
+      );
+    }
+    return selectedLines.join(' ');
+  }
+
+  void _selectAt(Offset position, double imageWidth, {bool wholeLine = false}) {
+    if (_busy || _pinching) return;
+    const touchMargin = 10.0;
+    _RecognizedWord? nearest;
+    var bestDistance = touchMargin;
+    var bestCenterDistance = double.infinity;
+    for (final word in _words) {
+      final box = _scaleBox(word.box, imageWidth);
+      final closest = Offset(
+        position.dx.clamp(box.left, box.right),
+        position.dy.clamp(box.top, box.bottom),
+      );
+      final distance = (position - closest).distance;
+      final centerDistance = (position - box.center).distanceSquared;
+      if (distance < bestDistance ||
+          (distance == bestDistance && centerDistance < bestCenterDistance)) {
+        nearest = word;
+        bestDistance = distance;
+        bestCenterDistance = centerDistance;
+      }
+    }
+    if (nearest == null) return;
+    final word = nearest;
+    _toggleWords(
+      wholeLine
+          ? _words.where((item) => item.lineIndex == word.lineIndex)
+          : [word],
+    );
+  }
 
   String _searchQuery(String value) => value
       .trim()
@@ -286,12 +269,10 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
 
   void _resetSelection() {
     _searchDebounce?.cancel();
-    _attempted = false;
-    _allowInput = false;
     _selectedDrug = null;
     _manualQuery = false;
     _query = '';
-    _selection = null;
+    _selectedWords.clear();
     _error = null;
     _text.clear();
   }
@@ -303,6 +284,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       ref.invalidate(catalogSearchProvider(query));
     }
     setState(() {
+      if (!submit) _selectedWords.clear();
       _manualQuery = true;
       _selectedDrug = null;
       _error = null;
@@ -366,16 +348,15 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
 
   String? _detailValue(PrescribedDrug drug, _OptionalDrugField field) =>
       switch (field) {
-        _OptionalDrugField.effect => drug.effect,
         _OptionalDrugField.oneDose => drug.dosePerTime,
         _OptionalDrugField.dailyDoses => drug.timesPerDay?.toString(),
         _OptionalDrugField.totalDosingDays => drug.days?.toString(),
       };
 
-  void _openOptionalStep(_OptionalDrugStep step) {
+  void _openDosingStep() {
     if (_drugs.isEmpty) return;
+    FocusScope.of(context).unfocus();
     setState(() {
-      _initialDetailField = step.fields.first;
       _showSteps = false;
       _loadOptionalDrug(0);
     });
@@ -384,7 +365,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
   void _loadOptionalDrug(int index) {
     _resetSelection();
     _optionalDrugIndex = index;
-    _detailField = _initialDetailField;
+    _detailField = _OptionalDrugField.oneDose;
     _detailValues.clear();
     final drug = _drugs[index];
     for (final field in _OptionalDrugField.values) {
@@ -410,7 +391,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     setState(() {
       _captureDetailInput();
       _detailField = field;
-      _selection = null;
+      _selectedWords.clear();
       _error = null;
       _text.text = _detailValues[field] ?? '';
     });
@@ -433,7 +414,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         if (error != null) {
           _detailField = field;
           _text.text = value;
-          _selection = null;
+          _selectedWords.clear();
           _error = error;
           return;
         }
@@ -443,7 +424,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       _drugs[index] = PrescribedDrug(
         name: drug.name,
         itemSeq: drug.itemSeq,
-        effect: _detailValues[_OptionalDrugField.effect],
+        effect: drug.effect,
         dosePerTime: _detailValues[_OptionalDrugField.oneDose],
         timesPerDay: dailyDoses == null
             ? null
@@ -470,8 +451,10 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       _resetSelection();
       _showSteps = false;
       _selectingDate = true;
-      _text.text = _dateText;
-      _attempted = _dateText.isNotEmpty;
+      _text.text = _dateText.isNotEmpty
+          ? _dateText
+          : _formatDate(_recognizedDate) ?? '';
+      _editingDate = _text.text.isEmpty;
     });
   }
 
@@ -479,7 +462,8 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     FocusScope.of(context).unfocus();
     setState(() {
       _dateText = _formatDate(date)!;
-      _returnToSteps();
+      _selectingDate = false;
+      _resetSelection();
     });
   }
 
@@ -489,6 +473,17 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     _selectingDate = false;
     _showSteps = true;
     _resetSelection();
+  }
+
+  DateTime? _dateFromOcr(String text) {
+    final dates = <DateTime>{};
+    final pattern = RegExp(
+      r'(?<![0-9])\d{4}[ \t]*-[ \t]*\d{2}[ \t]*-[ \t]*\d{2}(?![0-9])',
+    );
+    for (final match in pattern.allMatches(text)) {
+      if (_parseDate(match[0]!) case final date?) dates.add(date);
+    }
+    return dates.length == 1 ? dates.single : null;
   }
 
   DateTime? _parseDate(String value) {
@@ -586,42 +581,33 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     }
     final previous = _pointers[pointer]!;
     _pointers[pointer] = position;
-    if (_moveMode) {
-      setState(
-        () => _zoomPhoto(
-          factor: 1,
-          from: previous,
-          to: position,
-          base: base,
-          viewport: viewport,
-        ),
-      );
-      return;
-    }
-    final draft = _draftStroke;
-    if (draft == null) return;
-    setState(() {
-      _draftStroke = _HighlightStroke(
-        width: draft.width,
-        points: [
-          ...draft.points,
-          (position - base.topLeft - _photoOffset) / _zoom,
-        ],
-      );
-    });
+    if (_zoom <= 1) return;
+    setState(
+      () => _zoomPhoto(
+        factor: 1,
+        from: previous,
+        to: position,
+        base: base,
+        viewport: viewport,
+      ),
+    );
   }
 
-  Widget _photoPreview(ui.Image photo) {
+  Widget _photoPreview(ui.Image photo, {required bool showControls}) {
+    const toolbarHeight = 48.0;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final size = constraints.biggest;
+        final size = Size(
+          constraints.maxWidth,
+          constraints.maxHeight - (showControls ? toolbarHeight : 0),
+        );
         final photoSize = Size(photo.width.toDouble(), photo.height.toDouble());
         final fitted = applyBoxFit(BoxFit.contain, photoSize, size).destination;
         final width = fitted.width;
         final viewport = Offset.zero & (size / width);
         final base = Alignment.center.inscribe(fitted / width, viewport);
         final imageRect = (base.topLeft + _photoOffset) & (base.size * _zoom);
-        final stroke = _draftStroke ?? _selection;
+        final imageWidth = imageRect.width * width;
 
         void zoomAtCenter(double factor) => setState(
           () => _zoomPhoto(
@@ -633,125 +619,129 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
           ),
         );
 
-        return Stack(
-          fit: StackFit.expand,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (event) {
-                if (_busy) return;
-                final position = event.localPosition / width;
-                _pointers[event.pointer] = position;
-                setState(() {
-                  _draftStroke =
-                      !_moveMode &&
-                          _pointers.length == 1 &&
-                          imageRect.contains(position)
-                      ? _HighlightStroke(
-                          width: 14 / (width * _zoom),
-                          points: [(position - imageRect.topLeft) / _zoom],
-                        )
-                      : null;
-                });
-              },
-              onPointerMove: (event) => _movePointer(
-                event.pointer,
-                event.localPosition / width,
-                base,
-                viewport,
-              ),
-              onPointerUp: (event) {
-                if (_pointers.remove(event.pointer) == null) return;
-                final draft = _draftStroke;
-                if (draft != null && draft.points.length > 1) {
-                  unawaited(_readSelection(photo, draft));
-                } else {
-                  setState(() => _draftStroke = null);
-                }
-              },
-              onPointerCancel: (event) {
-                if (_pointers.remove(event.pointer) != null) {
-                  setState(() => _draftStroke = null);
-                }
-              },
-              child: ColoredBox(
-                color: AppColors.bgPage,
-                child: Stack(
-                  clipBehavior: Clip.hardEdge,
-                  children: [
-                    Positioned(
-                      left: imageRect.left * width,
-                      top: imageRect.top * width,
-                      width: imageRect.width * width,
-                      height: imageRect.height * width,
-                      child: ClipRect(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            RawImage(image: photo, fit: BoxFit.fill),
-                            if (stroke != null)
-                              CustomPaint(painter: _HighlightPainter(stroke)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.bottomRight,
-              child: Material(
-                color: AppColors.bgSurface,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: _moveMode ? '형광펜 모드로 전환' : '사진 이동 모드로 전환',
-                      isSelected: _moveMode,
-                      icon: const Icon(Icons.pan_tool_outlined),
-                      selectedIcon: const Icon(
-                        Icons.pan_tool,
-                        color: AppColors.primary,
-                      ),
-                      onPressed: _busy || _pointers.isNotEmpty
-                          ? null
-                          : () => setState(() => _moveMode = !_moveMode),
-                    ),
-                    PopupMenuButton<ImageSource>(
-                      tooltip: '사진 바꾸기',
-                      enabled: !_busy,
-                      onSelected: _pickPhoto,
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: ImageSource.camera,
-                          child: Text('다시 찍기'),
-                        ),
-                        PopupMenuItem(
-                          value: ImageSource.gallery,
-                          child: Text('앨범에서 선택'),
+            Expanded(
+              child: _PhotoFrame(
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) {
+                    if (_busy) return;
+                    if (_pointers.isEmpty) _pinching = false;
+                    _pointers[event.pointer] = event.localPosition / width;
+                    if (_pointers.length > 1) _pinching = true;
+                  },
+                  onPointerMove: (event) => _movePointer(
+                    event.pointer,
+                    event.localPosition / width,
+                    base,
+                    viewport,
+                  ),
+                  onPointerUp: (event) => _pointers.remove(event.pointer),
+                  onPointerCancel: (event) => _pointers.remove(event.pointer),
+                  child: ColoredBox(
+                    color: AppColors.bgPage,
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Positioned(
+                          left: imageRect.left * width,
+                          top: imageRect.top * width,
+                          width: imageRect.width * width,
+                          height: imageRect.height * width,
+                          child: ClipRect(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              excludeFromSemantics: true,
+                              onTapUp: (event) =>
+                                  _selectAt(event.localPosition, imageWidth),
+                              onLongPressStart: (event) => _selectAt(
+                                event.localPosition,
+                                imageWidth,
+                                wholeLine: true,
+                              ),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  RawImage(image: photo, fit: BoxFit.fill),
+                                  for (final word in _words)
+                                    Positioned.fromRect(
+                                      rect: _scaleBox(word.box, imageWidth),
+                                      child: Semantics(
+                                        label: word.text,
+                                        button: true,
+                                        selected: _selectedWords.contains(word),
+                                        onTap: () => _toggleWords([word]),
+                                        onLongPress: () => _toggleWords(
+                                          _words.where(
+                                            (item) =>
+                                                item.lineIndex ==
+                                                word.lineIndex,
+                                          ),
+                                        ),
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color:
+                                                  _selectedWords.contains(word)
+                                                  ? const Color(0xFFC49000)
+                                                  : AppColors.primary,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              3,
+                                            ),
+                                            color: _selectedWords.contains(word)
+                                                ? const Color(0x66FFEB3B)
+                                                : AppColors.primary.withAlpha(
+                                                    32,
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    IconButton(
+                  ),
+                ),
+              ),
+            ),
+            if (showControls)
+              SizedBox(
+                height: toolbarHeight,
+                child: Row(
+                  children: [
+                    IconButton.filledTonal(
                       tooltip: '사진 축소',
-                      icon: const Icon(Icons.zoom_out),
+                      icon: const Icon(Icons.remove),
                       onPressed: _busy || _zoom <= 1
                           ? null
                           : () => zoomAtCenter(1 / 1.5),
                     ),
-                    IconButton(
+                    SizedBox(
+                      width: 58,
+                      child: Text(
+                        '${(_zoom * 100).round()}%',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    IconButton.filledTonal(
                       tooltip: '사진 확대',
-                      icon: const Icon(Icons.zoom_in),
+                      icon: const Icon(Icons.add),
                       onPressed: _busy || _zoom >= 5
                           ? null
                           : () => zoomAtCenter(1.5),
                     ),
+                    const Spacer(),
+                    _replacePhotoMenu(),
                   ],
                 ),
               ),
-            ),
           ],
         );
       },
@@ -806,14 +796,14 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     if (search.hasError || matches.isEmpty) {
       return Text(
         _manualQuery
-            ? '약품명을 찾지 못했어요. 이름을 바꿔 검색하거나 다시 칠해 주세요.'
-            : '약품명을 확인하지 못했어요. 다시 칠해 주세요.',
+            ? '약품명을 찾지 못했어요. 이름을 바꿔 검색하거나 사진에서 다른 글자를 눌러 주세요.'
+            : '약품명을 확인하지 못했어요. 사진에서 다른 글자를 눌러 주세요.',
       );
     }
     return ListView.separated(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: matches.length + (exact ? 0 : 1),
-      separatorBuilder: (_, _) => const Divider(height: 1),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s8),
       itemBuilder: (context, index) {
         if (!exact && index == 0) {
           return const Padding(
@@ -825,12 +815,29 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         final added = _isAdded(item);
         final selected = !added && candidate?.name == item.name;
         return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(item.name),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s12,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: BorderSide(
+              color: selected ? AppColors.primary : AppColors.lineDefault,
+            ),
+          ),
+          selectedTileColor: AppColors.brandSurface,
+          title: Text(
+            item.name,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
           subtitle: added ? const Text('이미 확정한 약이에요.') : null,
           selected: selected,
           enabled: !added,
-          trailing: selected ? const Icon(Icons.check) : null,
+          trailing: added
+              ? null
+              : Icon(
+                  selected ? Icons.check_circle_outline : Icons.circle_outlined,
+                  color: selected ? AppColors.primary : AppColors.iconMuted,
+                ),
           onTap: exact || added
               ? null
               : () {
@@ -845,7 +852,10 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
   Widget _inputField(DateTime? date) => TextField(
     controller: _text,
     onChanged: _selectingDate
-        ? (_) => setState(() => _error = null)
+        ? (_) => setState(() {
+            _selectedWords.clear();
+            _error = null;
+          })
         : (value) => _searchFromInput(value),
     onSubmitted: _selectingDate
         ? null
@@ -888,54 +898,76 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         enabled: !_busy,
         minLines: 1,
         maxLines: 2,
-        onChanged: (_) => setState(() => _error = null),
+        onChanged: (_) => setState(() {
+          _selectedWords.clear();
+          _error = null;
+        }),
         decoration: InputDecoration(
           labelText: _detailField.label,
-          hintText: _detailField.example ?? '사진에서 칠하거나 직접 입력',
+          hintText: _detailField.example,
         ),
       ),
     ],
   );
 
-  Widget _stepRow({
-    required int number,
-    required String label,
-    required String status,
-    required bool requiredStep,
-    required VoidCallback? onTap,
-  }) {
-    final color = requiredStep ? AppColors.primary : AppColors.textSecondary;
-    return Material(
-      color: requiredStep ? AppColors.brandSurface : AppColors.bgPage,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(
-          color: requiredStep ? AppColors.primaryTint : AppColors.lineDefault,
-        ),
+  Widget _stepProgress() {
+    final dateConfirmed = _dateText.isNotEmpty;
+    final drugConfirmed = _drugs.isNotEmpty;
+    final dosingEntered = _drugs.any(
+      (drug) => _OptionalDrugField.values.any(
+        (field) => _detailValue(drug, field) != null,
       ),
-      child: ListTile(
-        enabled: onTap != null,
-        onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: requiredStep
-              ? AppColors.primary
-              : AppColors.lineDefault,
-          foregroundColor: requiredStep
-              ? AppColors.onBrand
-              : AppColors.textSecondary,
-          child: Text('$number'),
+    );
+    final active = _selectingDate || !dateConfirmed
+        ? 0
+        : !drugConfirmed || (!_showSteps && _pendingDrug == null)
+        ? 1
+        : 2;
+    final canNavigate = _showSteps && !_busy;
+
+    return _PhotoStepProgress(
+      active: active,
+      progress: dateConfirmed ? (drugConfirmed ? 1 : .5) : 0,
+      steps: [
+        (
+          label: '날짜 확인',
+          status: dateConfirmed ? _dateText : '필수',
+          done: dateConfirmed,
+          onTap: canNavigate ? _showDate : null,
         ),
-        title: Text(
-          label,
-          style: TextStyle(color: color, fontWeight: FontWeight.w600),
+        (
+          label: '약품명 선택',
+          status: drugConfirmed ? '${_drugs.length}개 확정' : '필수',
+          done: drugConfirmed,
+          onTap: canNavigate && dateConfirmed ? _openDrugSelection : null,
         ),
-        subtitle: Text(status),
-        trailing: Icon(Icons.chevron_right, color: color),
-      ),
+        (
+          label: '투약 정보',
+          status: dosingEntered ? '입력 완료' : '선택',
+          done: dosingEntered,
+          onTap: canNavigate && dateConfirmed && drugConfirmed
+              ? _openDosingStep
+              : null,
+        ),
+      ],
     );
   }
 
-  Widget _steps() {
+  Widget _replacePhotoMenu() => PopupMenuButton<ImageSource>(
+    tooltip: '사진 바꾸기',
+    enabled: !_busy,
+    onSelected: _pickPhoto,
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: ImageSource.camera, child: Text('다시 찍기')),
+      PopupMenuItem(value: ImageSource.gallery, child: Text('앨범에서 선택')),
+    ],
+    child: const Padding(
+      padding: EdgeInsets.all(AppSpacing.s12),
+      child: Text('사진 바꾸기', style: TextStyle(color: AppColors.primary)),
+    ),
+  );
+
+  Widget _steps(ui.Image photo) {
     final date = _parseDate(_dateText);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -947,83 +979,35 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (_error case final error?) Text(error),
+          if (_ocrMessage case final message?) Text(message),
           Expanded(
-            child: ListView(
+            child: Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
-              children: [
-                if (_busy) const LinearProgressIndicator(),
-                if (_error case final error?) Text(error),
-                _stepRow(
-                  number: 1,
-                  label: '약품명 선택',
-                  status: _drugs.isEmpty ? '필수' : '필수 · ${_drugs.length}개 확정',
-                  requiredStep: true,
-                  onTap: _busy ? null : _openDrugSelection,
+              child: _PhotoFrame(
+                child: ColoredBox(
+                  color: AppColors.bgPage,
+                  child: RawImage(image: photo, fit: BoxFit.contain),
                 ),
-                if (_drugs.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerRight,
+              ),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (_drugs.isNotEmpty)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: _busy ? null : _showAddedDrugs,
                       child: const Text('확정한 약 보기'),
                     ),
                   ),
-                for (final (index, step)
-                    in _OptionalDrugStep.values.indexed) ...[
-                  const SizedBox(height: AppSpacing.s8),
-                  _stepRow(
-                    number: index + 2,
-                    label: step.label,
-                    status:
-                        _drugs.any(
-                          (drug) => step.fields.any(
-                            (field) => _detailValue(drug, field) != null,
-                          ),
-                        )
-                        ? '선택 · 정보 있음'
-                        : '선택',
-                    requiredStep: false,
-                    onTap: _busy || _drugs.isEmpty
-                        ? null
-                        : () => _openOptionalStep(step),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.s8),
-                _stepRow(
-                  number: _OptionalDrugStep.values.length + 2,
-                  label: '날짜 선택',
-                  status: date == null ? '필수' : '필수 · ${_formatDate(date)}',
-                  requiredStep: true,
-                  onTap: _busy ? null : _showDate,
                 ),
-                const SizedBox(height: AppSpacing.s8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: PopupMenuButton<ImageSource>(
-                    tooltip: '사진 바꾸기',
-                    enabled: !_busy,
-                    onSelected: _pickPhoto,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: ImageSource.camera,
-                        child: Text('다시 찍기'),
-                      ),
-                      PopupMenuItem(
-                        value: ImageSource.gallery,
-                        child: Text('앨범에서 선택'),
-                      ),
-                    ],
-                    child: const Padding(
-                      padding: EdgeInsets.all(AppSpacing.s12),
-                      child: Text(
-                        '사진 바꾸기',
-                        style: TextStyle(color: AppColors.primary),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              _replacePhotoMenu(),
+            ],
           ),
           AppButton(
             label: '처방 내역 확인',
@@ -1035,6 +1019,61 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       ),
     );
   }
+
+  Widget _photoSource() => ListView(
+    padding: const EdgeInsets.all(AppSpacing.s20),
+    children: [
+      Text('사진으로 처방을 추가해요', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: AppSpacing.s8),
+      const Text('촬영 시 약품명과 날짜가 나오게 찍어 주세요.'),
+      const SizedBox(height: AppSpacing.s12),
+      const _PhotoFrame(
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.s8,
+            children: [
+              Text('처방 안내문', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text('처방약품'),
+              _SampleRule(width: 136),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color(0xFFFFEFA2),
+                  borderRadius: BorderRadius.all(Radius.circular(AppRadius.sm)),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(
+                    '타이레놀정500밀리그램',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+              _SampleRule(width: 220),
+              Text('1회 투약량 · 1일 투여횟수'),
+              _SampleRule(width: 220),
+              Text('복용 안내 · 날짜'),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.s12),
+      if (_busy) const LinearProgressIndicator(),
+      AppButton(
+        label: '사진 찍기',
+        onPressed: _busy ? null : () => _pickPhoto(ImageSource.camera),
+      ),
+      const SizedBox(height: AppSpacing.s8),
+      AppButton(
+        label: '앨범에서 선택',
+        kind: AppButtonKind.secondary,
+        onPressed: _busy ? null : () => _pickPhoto(ImageSource.gallery),
+      ),
+      const SizedBox(height: AppSpacing.s12),
+      Text(_error ?? '사진을 불러오지 못하면 다른 사진으로 다시 시도할 수 있어요.'),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1062,17 +1101,11 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         : canFinishDrugSelection
         ? '약품명 선택 완료'
         : '$drugNumber번 약 확정';
-    final guidance = _moveMode
-        ? '드래그해 사진을 옮겨 주세요.'
-        : pendingDrug != null
-        ? '${pendingDrug.name} · 사진에서 ${_detailField.label}을 칠해 주세요.'
-        : _attempted
-        ? '원하는 결과가 나오지 않으면 다시 칠해 주세요.'
+    final guidance = _ocrMessage != null
+        ? '$_ocrMessage 아래에 직접 입력할 수 있어요.'
         : _selectingDate
-        ? '날짜 글자를 칠해 주세요.'
-        : _drugs.isEmpty
-        ? '1번 약 글자를 칠해 주세요.'
-        : '다음 약을 칠하거나 약품명 선택을 완료해 주세요.';
+        ? '사진에서 날짜를 선택하거나 직접 입력해 주세요.'
+        : '여러 단어를 눌러 이어 붙일 수 있어요. 다시 누르면 선택이 풀리고, 길게 누르면 한 줄이 선택돼요.';
 
     return PopScope(
       canPop: photo == null || _showSteps,
@@ -1089,173 +1122,453 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
               ? '처방 정보 선택'
               : pendingDrug != null
               ? '${_optionalDrugIndex! + 1}번 약 추가 정보 (선택)'
-              : '$field 하이라이트',
+              : _selectingDate
+              ? '날짜 확인'
+              : '$field 선택',
         ),
         body: SafeArea(
-          child: photo == null
-              ? Padding(
-                  padding: const EdgeInsets.all(AppSpacing.s20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.s8,
-                    children: [
-                      if (_busy) const LinearProgressIndicator(),
-                      if (_error case final error?) Text(error),
-                      AppButton(
-                        label: '사진 찍기',
-                        onPressed: _busy
-                            ? null
-                            : () => _pickPhoto(ImageSource.camera),
-                      ),
-                      AppButton(
-                        label: '앨범에서 선택',
-                        kind: AppButtonKind.secondary,
-                        onPressed: _busy
-                            ? null
-                            : () => _pickPhoto(ImageSource.gallery),
-                      ),
-                    ],
-                  ),
-                )
-              : _showSteps
-              ? _steps()
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final keyboardOpen =
-                        MediaQuery.viewInsetsOf(context).bottom > 0;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s16,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!keyboardOpen)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: AppSpacing.s8,
-                              ),
-                              child: Text(guidance),
+          child: Column(
+            children: [
+              if (photo != null && MediaQuery.viewInsetsOf(context).bottom == 0)
+                _stepProgress(),
+              Expanded(
+                child: photo == null
+                    ? _photoSource()
+                    : _showSteps
+                    ? _steps(photo)
+                    : _selectingDate && !_editingDate && date != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(AppSpacing.s20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: AppSpacing.s12,
+                          children: [
+                            Text(
+                              _dateText.isEmpty ? '사진에서 찾은 날짜예요.' : '확정한 날짜예요.',
                             ),
-                          SizedBox(
-                            height:
-                                constraints.maxHeight *
-                                (keyboardOpen ? .20 : .44),
-                            child: _photoPreview(photo),
-                          ),
-                          const SizedBox(height: AppSpacing.s8),
-                          if (pendingDrug != null)
-                            _detailInput()
-                          else if (_allowInput)
-                            _inputField(date),
-                          if (_allowInput || pendingDrug != null)
-                            const SizedBox(height: AppSpacing.s8),
-                          Expanded(
-                            child: _busy
-                                ? const Align(
-                                    alignment: Alignment.topCenter,
-                                    child: LinearProgressIndicator(),
-                                  )
-                                : _error != null
-                                ? Text(_error!)
-                                : _selectingDate
-                                ? Text(
-                                    date != null && !_allowInput
-                                        ? '인식한 날짜 ${_formatDate(date)}'
-                                        : '',
-                                  )
-                                : _drugResults(
-                                    search,
-                                    matches.drugs,
-                                    readyDrug,
-                                    exact: matches.exact,
-                                  ),
-                          ),
-                          if (pendingDrug == null &&
-                              !_selectingDate &&
-                              _drugs.isNotEmpty &&
-                              !keyboardOpen)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton(
-                                onPressed: _busy ? null : _showAddedDrugs,
-                                child: Text('확정한 약 ${_drugs.length}개'),
-                              ),
+                            Text(
+                              _formatDate(date)!,
+                              style: Theme.of(context).textTheme.headlineSmall,
                             ),
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: AppSpacing.s8,
-                              bottom: AppSpacing.s12,
+                            const Spacer(),
+                            AppButton(
+                              label: '날짜 수정',
+                              kind: AppButtonKind.secondary,
+                              onPressed: () =>
+                                  setState(() => _editingDate = true),
                             ),
-                            child: AppButton(
-                              label: footerLabel,
+                            AppButton(
+                              label: '날짜 확정',
                               onPressed: _busy
                                   ? null
-                                  : pendingDrug != null
-                                  ? _saveDrugDetails
-                                  : _selectingDate
-                                  ? date == null
-                                        ? null
-                                        : () => _confirmDate(date)
-                                  : readyDrug != null
-                                  ? () => _confirmDrug(readyDrug)
-                                  : canFinishDrugSelection
-                                  ? () {
-                                      FocusScope.of(context).unfocus();
-                                      setState(_returnToSteps);
-                                    }
-                                  : null,
+                                  : () => _confirmDate(date),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final keyboardOpen =
+                              MediaQuery.viewInsetsOf(context).bottom > 0;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.s16,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (!keyboardOpen)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: AppSpacing.s8,
+                                    ),
+                                    child: Text(guidance),
+                                  ),
+                                SizedBox(
+                                  height:
+                                      constraints.maxHeight *
+                                      (keyboardOpen ? .20 : .44),
+                                  child: _photoPreview(
+                                    photo,
+                                    showControls:
+                                        !keyboardOpen &&
+                                        constraints.maxHeight >= 400,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.s8),
+                                if (pendingDrug != null)
+                                  _detailInput()
+                                else
+                                  _inputField(date),
+                                const SizedBox(height: AppSpacing.s8),
+                                Expanded(
+                                  child: _busy
+                                      ? const Align(
+                                          alignment: Alignment.topCenter,
+                                          child: LinearProgressIndicator(),
+                                        )
+                                      : _error != null
+                                      ? Text(_error!)
+                                      : _selectingDate || pendingDrug != null
+                                      ? const SizedBox.shrink()
+                                      : _drugResults(
+                                          search,
+                                          matches.drugs,
+                                          readyDrug,
+                                          exact: matches.exact,
+                                        ),
+                                ),
+                                if (pendingDrug == null &&
+                                    !_selectingDate &&
+                                    _drugs.isNotEmpty &&
+                                    !keyboardOpen)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton(
+                                      onPressed: _busy ? null : _showAddedDrugs,
+                                      child: Text('확정한 약 ${_drugs.length}개'),
+                                    ),
+                                  ),
+                                if (pendingDrug != null && !keyboardOpen)
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => setState(_returnToSteps),
+                                    child: const Text('투약 정보 건너뛰기'),
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.s8,
+                                    bottom: AppSpacing.s12,
+                                  ),
+                                  child: AppButton(
+                                    label: footerLabel,
+                                    onPressed: _busy
+                                        ? null
+                                        : pendingDrug != null
+                                        ? _saveDrugDetails
+                                        : _selectingDate
+                                        ? date == null
+                                              ? null
+                                              : () => _confirmDate(date)
+                                        : readyDrug != null
+                                        ? () => _confirmDrug(readyDrug)
+                                        : canFinishDrugSelection
+                                        ? _openDosingStep
+                                        : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _HighlightStroke {
-  const _HighlightStroke({required this.width, required this.points});
+class _PhotoFrame extends StatelessWidget {
+  const _PhotoFrame({required this.child});
 
-  // Both axes are relative to image width so the brush stays circular.
-  final double width;
-  final List<Offset> points;
+  final Widget child;
 
-  Path pathAtScale(double scale) {
-    final first = points.first * scale;
-    final path = Path()..moveTo(first.dx, first.dy);
-    for (final point in points.skip(1)) {
-      path.lineTo(point.dx * scale, point.dy * scale);
-    }
-    return path;
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadius.lg);
+    return ClipRRect(
+      borderRadius: radius,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.lineDefault),
+          borderRadius: radius,
+        ),
+        child: ColoredBox(color: AppColors.bgSurface, child: child),
+      ),
+    );
   }
 }
 
-Paint _highlightPaint(double width, Color color) => Paint()
-  ..color = color
-  ..style = PaintingStyle.stroke
-  ..strokeWidth = width
-  ..strokeCap = StrokeCap.round
-  ..strokeJoin = StrokeJoin.round;
+class _SampleRule extends StatelessWidget {
+  const _SampleRule({required this.width});
 
-class _HighlightPainter extends CustomPainter {
-  const _HighlightPainter(this.stroke);
+  final double width;
 
-  final _HighlightStroke stroke;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: 4,
+    decoration: BoxDecoration(
+      color: AppColors.lineDefault,
+      borderRadius: BorderRadius.circular(AppRadius.full),
+    ),
+  );
+}
+
+typedef _PhotoStep = ({
+  String label,
+  String status,
+  bool done,
+  VoidCallback? onTap,
+});
+
+class _PhotoStepProgress extends StatelessWidget {
+  const _PhotoStepProgress({
+    required this.active,
+    required this.progress,
+    required this.steps,
+  });
+
+  final int active;
+  final double progress;
+  final List<_PhotoStep> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 440);
+    final theme = Theme.of(context).textTheme;
+
+    // Motion reference: DesignBookmark's Step Progress.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final endInset = constraints.maxWidth / (steps.length * 2);
+          return Stack(
+            children: [
+              Positioned(
+                left: endInset,
+                right: endInset,
+                top: 22,
+                height: 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                  child: ColoredBox(
+                    color: AppColors.lineDefault,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: progress),
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => FractionallySizedBox(
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: value,
+                        child: const ColoredBox(color: AppColors.brandAccent),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (index, step) in steps.indexed)
+                    Expanded(
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          onTap: step.onTap,
+                          child: Semantics(
+                            selected: active == index,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                children: [
+                                  AnimatedScale(
+                                    scale: active == index && !step.done
+                                        ? 1.10
+                                        : 1,
+                                    duration: duration,
+                                    curve: Curves.easeOutBack,
+                                    child: AnimatedContainer(
+                                      duration: duration,
+                                      width: 32,
+                                      height: 32,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: step.done
+                                            ? AppColors.brandAccent
+                                            : active == index
+                                            ? AppColors.primary
+                                            : AppColors.lineDefault,
+                                      ),
+                                      child: AnimatedSwitcher(
+                                        duration: duration,
+                                        child: step.done
+                                            ? TweenAnimationBuilder<double>(
+                                                key: const ValueKey('done'),
+                                                tween: Tween(begin: 0, end: 1),
+                                                duration: duration,
+                                                curve: Curves.easeOut,
+                                                builder: (context, value, _) =>
+                                                    CustomPaint(
+                                                      size: const Size.square(
+                                                        18,
+                                                      ),
+                                                      painter:
+                                                          _StepCheckPainter(
+                                                            value,
+                                                          ),
+                                                    ),
+                                              )
+                                            : Text(
+                                                '${index + 1}',
+                                                key: const ValueKey('number'),
+                                                style: theme.labelMedium
+                                                    ?.copyWith(
+                                                      color: active == index
+                                                          ? AppColors.onBrand
+                                                          : AppColors
+                                                                .textSecondary,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.s8),
+                                  Text(
+                                    step.label,
+                                    textAlign: TextAlign.center,
+                                    style: theme.labelMedium?.copyWith(
+                                      color: active == index || step.done
+                                          ? AppColors.textPrimary
+                                          : AppColors.textSecondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.s4),
+                                  Text(
+                                    step.status,
+                                    textAlign: TextAlign.center,
+                                    style: theme.bodySmall?.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StepCheckPainter extends CustomPainter {
+  const _StepCheckPainter(this.progress);
+
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final check = Path()
+      ..moveTo(size.width * .19, size.height * .52)
+      ..lineTo(size.width * .42, size.height * .73)
+      ..lineTo(size.width * .82, size.height * .29);
+    final metric = check.computeMetrics().single;
     canvas.drawPath(
-      stroke.pathAtScale(size.width),
-      _highlightPaint(stroke.width * size.width, const Color(0x80FFEB3B)),
+      metric.extractPath(0, metric.length * progress),
+      Paint()
+        ..color = AppColors.textPrimary
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2.5,
     );
   }
 
   @override
-  bool shouldRepaint(_HighlightPainter oldDelegate) =>
-      oldDelegate.stroke != stroke;
+  bool shouldRepaint(_StepCheckPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
+
+typedef _RecognizedWord = ({
+  String text,
+  Rect box,
+  String lineText,
+  int lineIndex,
+});
+
+List<_RecognizedWord> _recognizedWords(
+  Map<String, Object?>? layout,
+  ui.Image photo,
+) {
+  final lines = layout?['lines'];
+  if (lines is! List) return const [];
+  final width = photo.width.toDouble();
+  final bounds = Rect.fromLTWH(0, 0, 1, photo.height / width);
+
+  ({String text, Rect box})? readRegion(Object? region) {
+    if (region is! Map) return null;
+    final text = region['text'];
+    final coords = region['bbox'];
+    if (text is! String ||
+        text.trim().isEmpty ||
+        coords is! List ||
+        coords.length != 4 ||
+        coords.any((value) => value is! num || !value.isFinite)) {
+      return null;
+    }
+    final box = Rect.fromLTRB(
+      (coords[0] as num) / width,
+      (coords[1] as num) / width,
+      (coords[2] as num) / width,
+      (coords[3] as num) / width,
+    ).intersect(bounds);
+    return box.isEmpty ? null : (text: text.trim(), box: box);
+  }
+
+  final words = <_RecognizedWord>[];
+  for (final (lineIndex, rawLine) in lines.indexed) {
+    if (rawLine is! Map) continue;
+    final line = readRegion(rawLine);
+    if (line == null) continue;
+    final elements = rawLine['elements'];
+    final start = words.length;
+    if (elements is List) {
+      for (final element in elements) {
+        final word = readRegion(element);
+        if (word == null) continue;
+        words.add((
+          text: word.text,
+          box: word.box,
+          lineText: line.text,
+          lineIndex: lineIndex,
+        ));
+      }
+    }
+    if (words.length == start) {
+      words.add((
+        text: line.text,
+        box: line.box,
+        lineText: line.text,
+        lineIndex: lineIndex,
+      ));
+    }
+  }
+  return words;
+}
+
+Rect _scaleBox(Rect box, double width) => Rect.fromLTRB(
+  box.left * width,
+  box.top * width,
+  box.right * width,
+  box.bottom * width,
+);
