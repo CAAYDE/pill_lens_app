@@ -72,6 +72,7 @@ class _BrandButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilledButton(
+      clipBehavior: Clip.none,
       onPressed: onPressed,
       style: FilledButton.styleFrom(
         backgroundColor: background,

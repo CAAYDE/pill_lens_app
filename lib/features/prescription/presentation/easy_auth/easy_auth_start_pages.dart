@@ -175,6 +175,7 @@ class EasyAuthAppPage extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     Widget button(EasyAuthApp app, Color color, Color border, Widget icon) =>
         OutlinedButton(
+          clipBehavior: Clip.none,
           onPressed: () => _choose(context, ref, app),
           style: OutlinedButton.styleFrom(
             backgroundColor: color,

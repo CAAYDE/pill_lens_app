@@ -443,6 +443,7 @@ class _RemovableDrugRow extends StatelessWidget {
             ),
           ),
           OutlinedButton(
+            clipBehavior: Clip.none,
             onPressed: onDetail,
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 44),
@@ -472,6 +473,7 @@ class _RemovableDrugRow extends StatelessWidget {
           // 빨강(#B42318)은 테두리와 글자에만, 바탕은 흰색(12/9 지호).
           // 주황은 DUR 전용이라 쓰지 않는다.
           OutlinedButton.icon(
+            clipBehavior: Clip.none,
             onPressed: onRemove,
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 44),

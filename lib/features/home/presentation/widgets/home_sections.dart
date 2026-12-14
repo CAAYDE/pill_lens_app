@@ -37,7 +37,7 @@ const _addCoverColor = Color(0xFFEEF0F3);
 
 const _cardWidth = 150.0;
 
-/// 홈 맨 위 촬영 카드. 틸에서 인디고로 내려가는 그라데이션은 로고와 이 카드에만 쓴다.
+/// 홈 맨 위 촬영 카드. 파란색에서 인디고로 내려가는 그라데이션은 로고와 이 카드에만 쓴다.
 class HomeHeroCard extends StatelessWidget {
   const HomeHeroCard({super.key, required this.onTap});
 
@@ -54,10 +54,11 @@ class HomeHeroCard extends StatelessWidget {
           height: 250,
           decoration: BoxDecoration(
             borderRadius: radius,
+            boxShadow: const [AppShadows.button],
             gradient: const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [AppColors.brandAccent, AppColors.primary],
+              colors: [AppColors.brandBlue, AppColors.primary],
               stops: [0, 0.65],
             ),
           ),

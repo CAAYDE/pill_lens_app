@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -38,6 +38,7 @@ import '../features/prescription/presentation/prescription_detail_page.dart';
 import '../features/prescription/presentation/prescription_import_choice_page.dart';
 import '../features/records/presentation/record_detail_page.dart';
 import '../features/records/presentation/records_page.dart';
+import 'main_tabs.dart';
 import 'providers.dart';
 
 /// 라우트 이름 = Figma V1.4.2 화면 번호.
@@ -407,9 +408,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: Routes.records,
         path: RoutePaths.records,
-        builder: (context, state) => RecordsPage(
-          initialTab: RecordsTab.fromQuery(state.uri.queryParameters['tab']),
-        ),
+        pageBuilder: (context, state) {
+          final previous = previousAppTab(state.extra);
+          final page = RecordsPage(
+            initialTab: RecordsTab.fromQuery(state.uri.queryParameters['tab']),
+            previousTab: previous,
+          );
+          return previous == null
+              ? MaterialPage(key: state.pageKey, child: page)
+              : NoTransitionPage(key: state.pageKey, child: page);
+        },
       ),
       GoRoute(
         name: Routes.recordDetail,
@@ -420,7 +428,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: Routes.home,
         path: RoutePaths.home,
-        builder: (context, state) => const HomePage(),
+        pageBuilder: (context, state) {
+          final previous = previousAppTab(state.extra);
+          final page = HomePage(previousTab: previous);
+          return previous == null
+              ? MaterialPage(key: state.pageKey, child: page)
+              : NoTransitionPage(key: state.pageKey, child: page);
+        },
       ),
       GoRoute(
         name: Routes.myPage,

@@ -32,8 +32,13 @@ class AppButton extends StatelessWidget {
           )
         : Text(label);
     return switch (kind) {
-      AppButtonKind.primary => FilledButton(onPressed: action, child: child),
+      AppButtonKind.primary => FilledButton(
+        clipBehavior: Clip.none,
+        onPressed: action,
+        child: child,
+      ),
       AppButtonKind.secondary => OutlinedButton(
+        clipBehavior: Clip.none,
         onPressed: action,
         child: child,
       ),
