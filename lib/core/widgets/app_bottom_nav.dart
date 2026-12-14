@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../app/theme/app_colors.dart';
@@ -11,12 +12,20 @@ enum AppTab { home, capture, history }
 
 /// Figma 「떠 있는 탭 바」(T1 캡슐). 홈, 가운데 촬영, 확인 기록 세 칸.
 /// Scaffold의 bottomNavigationBar에 넣고 extendBody를 켜서 내용 위에 띄운다.
-class AppBottomNav extends StatelessWidget {
-  const AppBottomNav({super.key, required this.current, required this.onTap});
+class AppBottomNav extends StatefulWidget {
+  const AppBottomNav({
+    super.key,
+    required this.current,
+    required this.onTap,
+    this.previousTab,
+  });
 
   /// 지금 화면의 탭. 촬영은 선택 상태가 없다.
   final AppTab current;
   final ValueChanged<AppTab> onTap;
+
+  /// 이전 화면에서 탭 전환으로 들어온 경우의 캡슐 시작 위치.
+  final AppTab? previousTab;
 
   static const _sideMargin = 16.0;
   static const _bottomGap = 28.0;
@@ -53,16 +62,78 @@ class AppBottomNav extends StatelessWidget {
       math.max(_bottomGap, MediaQuery.viewPaddingOf(context).bottom + 8);
 
   @override
+  State<AppBottomNav> createState() => _AppBottomNavState();
+}
+
+class _AppBottomNavState extends State<AppBottomNav>
+    with TickerProviderStateMixin {
+  late final _leftEdge = AnimationController.unbounded(
+    vsync: this,
+    value: _position(widget.previousTab ?? widget.current),
+  );
+  late final _rightEdge = AnimationController.unbounded(
+    vsync: this,
+    value: _position(widget.previousTab ?? widget.current),
+  );
+
+  static double _position(AppTab tab) => tab.index / (AppTab.values.length - 1);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.previousTab != null || MediaQuery.disableAnimationsOf(context)) {
+      _movePill();
+    }
+  }
+
+  @override
+  void didUpdateWidget(AppBottomNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.current != widget.current) _movePill();
+  }
+
+  void _movePill() {
+    final target = _position(widget.current);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _leftEdge.value = target;
+      _rightEdge.value = target;
+      return;
+    }
+
+    // Tab Pill by DesignBookmark: the leading edge pulls the trailing edge.
+    const leading = SpringDescription(mass: 1, stiffness: 620, damping: 40);
+    const trailing = SpringDescription(mass: 1, stiffness: 170, damping: 19);
+    final movingRight = target > (_leftEdge.value + _rightEdge.value) / 2;
+
+    void move(AnimationController edge, SpringDescription spring) {
+      if (edge.value == target && !edge.isAnimating) return;
+      edge.animateWith(
+        SpringSimulation(spring, edge.value, target, edge.velocity),
+      );
+    }
+
+    move(_leftEdge, movingRight ? trailing : leading);
+    move(_rightEdge, movingRight ? leading : trailing);
+  }
+
+  @override
+  void dispose() {
+    _leftEdge.dispose();
+    _rightEdge.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final barHeight = AppBottomNav.barHeight(context);
-    final itemHeight = _itemHeight(context);
-    final labelScaler = _labelScaler(context);
+    final itemHeight = AppBottomNav._itemHeight(context);
+    final labelScaler = AppBottomNav._labelScaler(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        _sideMargin,
+        AppBottomNav._sideMargin,
         0,
-        _sideMargin,
-        _bottomMargin(context),
+        AppBottomNav._sideMargin,
+        AppBottomNav._bottomMargin(context),
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -83,34 +154,73 @@ class AppBottomNav extends StatelessWidget {
               height: barHeight,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               color: AppColors.bgSurface.withValues(alpha: 0.9),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _TabItem(
-                    label: '홈',
-                    asset: 'assets/icons/tab_home.svg',
-                    height: itemHeight,
-                    textScaler: labelScaler,
-                    selected: current == AppTab.home,
-                    onTap: () => onTap(AppTab.home),
-                  ),
-                  _TabItem(
-                    label: '촬영',
-                    asset: 'assets/icons/tab_camera.svg',
-                    height: itemHeight,
-                    textScaler: labelScaler,
-                    emphasized: true,
-                    onTap: () => onTap(AppTab.capture),
-                  ),
-                  _TabItem(
-                    label: '확인 기록',
-                    asset: 'assets/icons/tab_history.svg',
-                    height: itemHeight,
-                    textScaler: labelScaler,
-                    selected: current == AppTab.history,
-                    onTap: () => onTap(AppTab.history),
-                  ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final barWidth = constraints.maxWidth;
+                  final tabWidth = math.min(
+                    _TabItem._width,
+                    barWidth / AppTab.values.length,
+                  );
+                  final travel = barWidth - tabWidth;
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      AnimatedBuilder(
+                        animation: Listenable.merge([_leftEdge, _rightEdge]),
+                        builder: (context, _) {
+                          final left = _leftEdge.value.clamp(0.0, 1.0) * travel;
+                          final right =
+                              _rightEdge.value.clamp(0.0, 1.0) * travel +
+                              tabWidth;
+                          return Positioned(
+                            left: left,
+                            width: math.max(0.0, right - left),
+                            height: itemHeight,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryTint,
+                                  borderRadius: BorderRadius.circular(
+                                    itemHeight / 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _TabItem(
+                            label: '홈',
+                            asset: 'assets/icons/tab_home.svg',
+                            height: itemHeight,
+                            textScaler: labelScaler,
+                            selected: widget.current == AppTab.home,
+                            onTap: () => widget.onTap(AppTab.home),
+                          ),
+                          _TabItem(
+                            label: '촬영',
+                            asset: 'assets/icons/tab_camera.svg',
+                            height: itemHeight,
+                            textScaler: labelScaler,
+                            emphasized: true,
+                            onTap: () => widget.onTap(AppTab.capture),
+                          ),
+                          _TabItem(
+                            label: '확인 기록',
+                            asset: 'assets/icons/tab_history.svg',
+                            height: itemHeight,
+                            textScaler: labelScaler,
+                            selected: widget.current == AppTab.history,
+                            onTap: () => widget.onTap(AppTab.history),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -161,7 +271,7 @@ class _TabItem extends StatelessWidget {
         label: label,
         excludeSemantics: true,
         child: Material(
-          color: selected ? AppColors.primaryTint : Colors.transparent,
+          color: Colors.transparent,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,

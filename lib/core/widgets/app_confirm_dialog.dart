@@ -87,6 +87,7 @@ class _AppConfirmDialog extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      clipBehavior: Clip.none,
                       onPressed: () => Navigator.pop(context, false),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimary,
@@ -99,6 +100,7 @@ class _AppConfirmDialog extends StatelessWidget {
                   ),
                   Expanded(
                     child: FilledButton(
+                      clipBehavior: Clip.none,
                       onPressed: () => Navigator.pop(context, true),
                       style: FilledButton.styleFrom(
                         backgroundColor: destructive

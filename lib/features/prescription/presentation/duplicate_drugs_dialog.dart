@@ -111,6 +111,7 @@ class _DuplicateDrugsDialogState extends State<_DuplicateDrugsDialog> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      clipBehavior: Clip.none,
                       onPressed: () =>
                           Navigator.pop(context, DuplicateDrugsChoice.cancel),
                       style: OutlinedButton.styleFrom(
@@ -124,6 +125,7 @@ class _DuplicateDrugsDialogState extends State<_DuplicateDrugsDialog> {
                   ),
                   Expanded(
                     child: FilledButton(
+                      clipBehavior: Clip.none,
                       onPressed: () => Navigator.pop(
                         context,
                         _keep

@@ -67,6 +67,7 @@ class DurButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return OutlinedButton(
+      clipBehavior: Clip.none,
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
         backgroundColor: AppColors.bgSurface,

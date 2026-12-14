@@ -9,11 +9,17 @@ void openAppTab(BuildContext context, AppTab tab, {required AppTab current}) {
   if (tab == current) return;
   switch (tab) {
     case AppTab.home:
-      context.goNamed(Routes.home);
+      context.goNamed(Routes.home, extra: current.name);
     case AppTab.history:
-      context.goNamed(Routes.records);
+      context.goNamed(Routes.records, extra: current.name);
     case AppTab.capture:
       // 촬영은 탭이 아니라 위에 쌓는 화면이다. 닫으면 보던 탭으로 돌아온다.
       context.pushNamed(Routes.capture);
   }
 }
+
+AppTab? previousAppTab(Object? extra) => switch (extra) {
+  'home' => AppTab.home,
+  'history' => AppTab.history,
+  _ => null,
+};
