@@ -361,7 +361,8 @@ void main() {
         find.widgetWithText(ChoiceChip, '개인정보 처리방침'),
       );
       expect(chip.selected, isTrue);
-      expect(find.text('본문은 확정되면 넣어요'), findsOneWidget);
+      expect(find.text('1. 처리하는 개인정보'), findsOneWidget);
+      expect(find.text('제1조 (목적)'), findsNothing);
     });
 
     testWidgets('가입 토큰이 만료되면 로그인 화면으로 돌아간다', (tester) async {
