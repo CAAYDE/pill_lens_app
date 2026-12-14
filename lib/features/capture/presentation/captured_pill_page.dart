@@ -12,6 +12,7 @@ import '../../catalog/presentation/drug_info_page.dart';
 import '../domain/identify_models.dart';
 import 'capture_providers.dart';
 import 'detection_page.dart';
+import 'same_shot_check.dart';
 import 'widgets/capture_layout.dart';
 import 'widgets/dashed_border.dart';
 import 'widgets/pill_photo.dart';
@@ -33,6 +34,10 @@ class CapturedPillPage extends ConsumerWidget {
       // 결과 카드는 확정 약을 바로 약 상세로 보낸다. 다시 찍어서 확정이 된 경우만 여기로 온다.
       PillStatus.found => DrugInfoPage(
         itemSeq: pill.pill.identifiedDrug!.itemSeq,
+        footer: SameShotCheckSection(
+          number: number,
+          itemSeq: pill.pill.identifiedDrug!.itemSeq,
+        ),
       ),
     };
   }
@@ -123,6 +128,7 @@ class _CandidatesViewState extends ConsumerState<_CandidatesView> {
                 : () => context.pushNamed(
                     Routes.drugInfo,
                     pathParameters: {'itemSeq': drug.itemSeq},
+                    extra: pill.number,
                   ),
           ),
           const SizedBox(height: AppSpacing.s12),

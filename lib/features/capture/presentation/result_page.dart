@@ -14,6 +14,7 @@ import '../../../core/widgets/app_confirm_dialog.dart';
 import '../domain/identify_models.dart';
 import 'capture_providers.dart';
 import 'detection_page.dart';
+import 'same_shot_check.dart';
 import 'save_record.dart';
 import 'widgets/capture_layout.dart';
 import 'widgets/dashed_border.dart';
@@ -39,6 +40,8 @@ class CaptureResultPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pills = ref.watch(captureSessionProvider.select((s) => s.pills));
     if (pills.isEmpty) return const NoCaptureResult();
+    // 같이 찍힌 약 확인을 미리 불러 둔다. 약 상세가 이 결과를 쓴다(same_shot_check.dart).
+    ref.watch(sameShotPairsProvider(comparedKey(pills)));
 
     return CaptureLayout(
       headerTitle: '식별 결과',
@@ -193,6 +196,7 @@ class _PillCard extends StatelessWidget {
       context.pushNamed(
         Routes.drugInfo,
         pathParameters: {'itemSeq': drug.itemSeq},
+        extra: pill.number,
       );
     } else {
       context.pushNamed(

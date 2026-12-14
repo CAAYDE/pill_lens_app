@@ -18,6 +18,7 @@ import '../features/capture/presentation/captured_pill_page.dart';
 import '../features/capture/presentation/detection_page.dart';
 import '../features/capture/presentation/identifying_page.dart';
 import '../features/capture/presentation/result_page.dart';
+import '../features/capture/presentation/same_shot_check.dart';
 import '../features/catalog/presentation/drug_info_page.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/mypage/presentation/my_page.dart';
@@ -370,8 +371,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: Routes.drugInfo,
         path: RoutePaths.drugInfo,
-        builder: (context, state) =>
-            DrugInfoPage(itemSeq: state.pathParameters['itemSeq']!),
+        builder: (context, state) {
+          final itemSeq = state.pathParameters['itemSeq']!;
+          // 촬영 결과에서 들어오면 extra로 알약 번호가 온다.
+          final number = state.extra as int?;
+          return DrugInfoPage(
+            itemSeq: itemSeq,
+            footer: number == null
+                ? null
+                : SameShotCheckSection(number: number, itemSeq: itemSeq),
+          );
+        },
       ),
       GoRoute(
         name: Routes.capture,
