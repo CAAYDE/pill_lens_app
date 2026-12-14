@@ -78,7 +78,7 @@ class PrescriptionListView extends ConsumerWidget {
         );
       }
       widgets.add(
-        PrescriptionCard(prescription: item, onMore: () => _pending(context)),
+        PrescriptionCard(prescription: item),
       );
     }
     return widgets;
@@ -205,14 +205,9 @@ class PrescriptionSourceBadge extends StatelessWidget {
 
 /// 처방 카드 한 장(1-2). 약은 [_previewDrugCount]줄까지 보이고 「자세히 보기」로 1-2-C에 간다.
 class PrescriptionCard extends StatelessWidget {
-  const PrescriptionCard({
-    super.key,
-    required this.prescription,
-    required this.onMore,
-  });
+  const PrescriptionCard({super.key, required this.prescription});
 
   final Prescription prescription;
-  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -245,22 +240,10 @@ class PrescriptionCard extends StatelessWidget {
                   ),
                 ),
               ),
+              // 「···」 메뉴는 두지 않는다(12/5 지호). 12/10에 처방 지우기로 다시 넣었다가 12/11 C′로
+              // 다시 뺐다. 지우기는 처방 상세(1-2-C) 맨 아래에서 한다. 목록에서 잘못 눌러 지우는 길을
+              // 없애고, 약 목록을 다 본 뒤 지우게 하려고(docs/jh/devlog/2026-12-11-prescription-delete-c.md).
               PrescriptionSourceBadge(source: prescription.source),
-              // TODO(1-2): 처방 고치기, 지우기 메뉴는 API가 생기면 연결한다.
-              Semantics(
-                button: true,
-                label: '더 보기',
-                child: InkResponse(
-                  radius: 22,
-                  onTap: onMore,
-                  child: SvgPicture.asset(
-                    'assets/icons/more_32.svg',
-                    width: 32,
-                    height: 32,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-              ),
             ],
           ),
           if (place != null) ...[

@@ -1,4 +1,4 @@
-// 화면 1-2-C / 2-1-C 처방 상세 (1건)
+// 화면 1-2-C / 2-1-C 처방 상세 (1건). 맨 아래 「이 처방 지우기」 → 1-2-g(12/11 C′)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +9,8 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/app_header.dart';
 import '../domain/prescription_models.dart';
+import 'easy_auth/easy_auth_flow.dart';
+import 'prescription_actions.dart';
 import 'prescription_list_view.dart';
 import 'prescription_providers.dart';
 
@@ -20,6 +22,12 @@ class PrescriptionDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prescription = ref.watch(prescriptionProvider(id));
+    // 09에서 확인 중인(아직 저장 전) 처방은 서버에 없어서 지우기를 두지 않는다.
+    final isDraft = ref.watch(
+      prescriptionImportDraftProvider.select(
+        (draft) => draft.results.any((item) => item.id == id),
+      ),
+    );
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       extendBody: true,
@@ -35,7 +43,18 @@ class PrescriptionDetailPage extends ConsumerWidget {
             : openAppTab(context, tab, current: AppTab.history),
       ),
       body: switch (prescription) {
-        AsyncData(:final value?) => _Body(prescription: value),
+        AsyncData(:final value?) => _Body(
+          prescription: value,
+          onDelete: isDraft
+              ? null
+              : () => confirmDeletePrescription(
+                  context,
+                  ref,
+                  value,
+                  // 목록, 홈, 09-D(홈 위에 올림) 어디서 왔든 닫으면 들어온 화면으로 돌아간다.
+                  onDeleted: () => context.pop(),
+                ),
+        ),
         AsyncData() => const _Message('처방을 찾지 못했어요.'),
         AsyncError() => _Message(
           '처방을 불러오지 못했어요.',
@@ -48,9 +67,10 @@ class PrescriptionDetailPage extends ConsumerWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.prescription});
+  const _Body({required this.prescription, required this.onDelete});
 
   final Prescription prescription;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +148,45 @@ class _Body extends StatelessWidget {
             ),
           ),
           Text('처방전 촬영이나 직접 입력으로 등록한 처방은 약국과 병원 정보가 없을 수 있어요.', style: muted),
+          if (onDelete case final onDelete?) _DeleteRow(onTap: onDelete),
         ],
+      ),
+    );
+  }
+}
+
+/// 맨 아래 「이 처방 지우기」. 테두리 없는 빨간 글자 줄(12/11 C′).
+/// 테두리 두른 전체 폭 버튼은 약품 상세(1-2-A)의 주황 DUR 버튼과 모양이 거의 같아서 피했다.
+/// 빨강은 09 「빼기」와 같은 AppColors.error. 누르는 높이 48.
+class _DeleteRow extends StatelessWidget {
+  const _DeleteRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: '이 처방 지우기',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: AppSpacing.s8,
+            children: [
+              const Icon(Icons.delete_outline, color: AppColors.error),
+              Text(
+                '이 처방 지우기',
+                style: textTheme.labelMedium?.copyWith(color: AppColors.error),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

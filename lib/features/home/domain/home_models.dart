@@ -1,4 +1,5 @@
 import '../../prescription/domain/prescription_models.dart';
+import '../../records/domain/medication_record.dart';
 
 export '../../prescription/domain/prescription_models.dart'
     show PrescriptionSource;
@@ -33,25 +34,11 @@ class HomePrescription {
   final String? clinicName;
 }
 
-/// 홈 최근 확인 기록 카드 한 장(1-d).
-class HomeCheckRecord {
-  const HomeCheckRecord({
-    required this.takenAt,
-    required this.detectedCount,
-    required this.identifiedCount,
-  }) : assert(identifiedCount <= detectedCount);
-
-  final DateTime takenAt;
-  final int detectedCount;
-  final int identifiedCount;
-
-  /// 모르는 약 개수. 0이 아니면 카드에서 반드시 따로 알린다(안전 규칙 5).
-  int get unknownCount => detectedCount - identifiedCount;
-}
-
 class HomeData {
   const HomeData({this.prescriptions = const [], this.records = const []});
 
   final List<HomePrescription> prescriptions;
-  final List<HomeCheckRecord> records;
+
+  /// 최근 확인 기록(1-d). 확인한 약만 들어 있다(복용 기록 API #103).
+  final List<MedicationRecord> records;
 }

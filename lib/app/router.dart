@@ -37,6 +37,7 @@ import '../features/prescription/presentation/manual/prescription_added_page.dar
 import '../features/prescription/presentation/prescription_detail_page.dart';
 import '../features/prescription/presentation/prescription_photo_page.dart';
 import '../features/prescription/presentation/prescription_import_choice_page.dart';
+import '../features/records/presentation/record_detail_page.dart';
 import '../features/records/presentation/records_page.dart';
 import 'providers.dart';
 
@@ -75,6 +76,7 @@ abstract final class Routes {
   static const prescriptionAdded = '09-D';
   static const home = '1';
   static const records = '2';
+  static const recordDetail = '2-2-c';
   static const prescriptionDetail = '1-2-C';
   static const drugDetail = '1-2-A';
   static const drugInfo = '1-1-3';
@@ -126,6 +128,7 @@ abstract final class RoutePaths {
 
   /// `?tab=prescription`이면 처방 내역 탭을 연다.
   static const records = '/records';
+  static const recordDetail = '/records/:id';
   static const prescriptionDetail = '/prescriptions/:id';
   static const drugDetail = '/prescriptions/:id/drugs/:index';
   static const drugInfo = '/drugs/:itemSeq';
@@ -417,6 +420,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => RecordsPage(
           initialTab: RecordsTab.fromQuery(state.uri.queryParameters['tab']),
         ),
+      ),
+      GoRoute(
+        name: Routes.recordDetail,
+        path: RoutePaths.recordDetail,
+        builder: (context, state) =>
+            RecordDetailPage(id: state.pathParameters['id']!),
       ),
       GoRoute(
         name: Routes.home,

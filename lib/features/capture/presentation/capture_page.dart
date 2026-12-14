@@ -320,7 +320,7 @@ class _Viewfinder extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.full),
           ),
           child: Text(
-            retake ? '이 알약 하나만 네모 안에 찍어 주세요' : '약통 한 칸이 네모 안에 들어오게 찍어 주세요',
+            retake ? '이 알약 하나만 네모 안에 찍어 주세요' : '약들이 네모 안에 들어오게 찍어 주세요',
             style: textTheme.labelMedium,
           ),
         ),
@@ -342,7 +342,7 @@ class _Viewfinder extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.s20),
         Text(
-          '알약끼리 겹치지 않게 펼쳐 주세요\n각인이 위를 보면 더 정확해요',
+          '각인이 위를 보면 더 정확해요',
           textAlign: TextAlign.center,
           style: textTheme.bodySmall?.copyWith(color: AppColors.onBrand),
         ),

@@ -4,23 +4,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilllens/app/providers.dart';
 import 'package:pilllens/app/theme/app_theme.dart';
 import 'package:pilllens/core/network/api_error.dart';
-import 'package:pilllens/features/home/data/fake_home_repository.dart';
-import 'package:pilllens/features/home/domain/home_models.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
-import 'package:pilllens/features/home/presentation/home_providers.dart';
 import 'package:pilllens/features/home/presentation/widgets/home_sections.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/domain/medication_record.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
 import '../../support/prescription_fakes.dart';
+import '../../support/record_fakes.dart';
 
-/// 처방 카드는 서버 처방 목록([prescriptions]), 최근 확인 기록은 Fake([records]).
+/// 처방 카드는 서버 처방 목록([prescriptions]), 최근 확인 기록은 복용 기록 목록([records]).
 Future<ProviderContainer> _pumpHome(
   WidgetTester tester, {
   List<Prescription> prescriptions = const [],
-  bool records = false,
+  List<MedicationRecord> records = const [],
   MemoryPrescriptionRepository? repository,
   Size size = const Size(390, 844),
 }) async {
@@ -31,8 +31,8 @@ Future<ProviderContainer> _pumpHome(
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(
     overrides: [
-      homeRepositoryProvider.overrideWithValue(
-        FakeHomeRepository(showRecords: records),
+      medicationRecordRepositoryProvider.overrideWithValue(
+        MemoryMedicationRecordRepository(records),
       ),
       prescriptionRepositoryProvider.overrideWithValue(
         repository ?? MemoryPrescriptionRepository(prescriptions),
@@ -102,15 +102,15 @@ void main() {
         await _pumpHome(
           tester,
           prescriptions: SamplePrescriptions.imported,
-          records: true,
+          records: SampleRecords.all,
           size: size,
         );
 
-        expect(find.byType(HomeCheckRecordCard), findsNWidgets(2));
+        expect(find.byType(HomeCheckRecordCard), findsNWidgets(3));
         expect(find.text('2026년 12월 18일\n10시 59분'), findsOneWidget);
-        // 모르는 약이 있으면 둘째 줄을 빼지 않는다(안전 규칙 5).
-        expect(find.text('4개 중 3개 식별\n모르는 약 1개'), findsOneWidget);
-        expect(find.text('3개 모두 식별'), findsOneWidget);
+        // 기록에는 확인한 약만 있어 그 수만 보인다(#103).
+        expect(find.text('확인한 약 3개'), findsOneWidget);
+        expect(find.text('확인한 약 1개'), findsNWidgets(2));
 
         final records = tester.getTopLeft(find.text('최근 확인 기록'));
         final prescriptions = tester.getTopLeft(find.text('처방 내역'));
@@ -119,24 +119,31 @@ void main() {
     });
   }
 
-  testWidgets('모르는 약만 있는 기록도 모르는 약 개수를 알린다', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: HomeCheckRecordCard(
-            record: HomeCheckRecord(
-              takenAt: DateTime(2026, 12, 1, 9, 5),
-              detectedCount: 6,
-              identifiedCount: 0,
-            ),
-            onTap: () {},
-          ),
+  testWidgets('최근 확인 기록은 최신 5건까지만 보인다', (tester) async {
+    final many = [
+      for (var day = 20; day > 12; day--)
+        MedicationRecord(
+          id: '$day',
+          takenAt: DateTime(2026, 12, day, 9),
+          drugs: SampleRecords.dec11.drugs,
         ),
-      ),
+    ];
+    await _pumpHome(tester, records: many);
+
+    final ids = tester
+        .widgetList<HomeCheckRecordCard>(find.byType(HomeCheckRecordCard))
+        .map((card) => card.record.id)
+        .toList();
+    expect(ids, ['20', '19', '18', '17', '16']);
+  });
+
+  testWidgets('제목을 바꾼 기록은 그 제목으로 보인다', (tester) async {
+    await _pumpHome(
+      tester,
+      records: [SampleRecords.dec11.copyWith(title: '아침 약')],
     );
 
-    expect(find.text('6개 중 0개 식별\n모르는 약 6개'), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(4));
+    expect(find.text('아침 약'), findsOneWidget);
   });
 
   testWidgets('홈 탭을 누르면 아무 일도 없다', (tester) async {
@@ -145,18 +152,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('홈'));
     await tester.pump();
 
-    expect(find.text(HomePage.pendingMessage), findsNothing);
-  });
-
-  testWidgets('디버그에서 로고를 길게 누르면 예시 확인 기록만 보이고 처방은 그대로다', (tester) async {
-    await _pumpHome(tester, prescriptions: SamplePrescriptions.registered);
-    expect(find.byType(HomeCheckRecordCard), findsNothing);
-
-    await tester.longPress(find.byType(Image).first);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(HomeCheckRecordCard), findsNWidgets(2));
-    expect(find.byType(HomePrescriptionCard), findsOneWidget);
+    expect(find.text('준비 중이에요'), findsNothing);
   });
 
   testWidgets('처방 카드는 서버에 저장된 목록을 서버 순서대로 보인다', (tester) async {

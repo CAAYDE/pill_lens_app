@@ -12,9 +12,11 @@ import 'package:pilllens/features/catalog/presentation/drug_info_page.dart';
 import 'package:pilllens/features/catalog/presentation/dur_detail_page.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 /// 서버 응답 모양 그대로 만든 예시(문구는 식약처 원문 형식).
@@ -115,6 +117,9 @@ Future<_FakeCatalog> _pumpApp(WidgetTester tester) async {
         ),
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           _linkedPrescriptions(),
         ),
@@ -144,6 +149,15 @@ Future<void> _openDrug(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('처방 카드에는 「···」 메뉴가 없다', (tester) async {
+    await _pumpApp(tester);
+    await _tap(tester, find.bySemanticsLabel('확인 기록'));
+    await _tap(tester, find.text('처방 내역'));
+
+    expect(find.text('자세히 보기'), findsWidgets);
+    expect(find.bySemanticsLabel('더 보기'), findsNothing);
+  });
+
   testWidgets('처방 약 상세에 「약사에게 확인할 항목」과 DUR 종류가 보인다', (tester) async {
     await _pumpApp(tester);
     await _openDrug(tester, '[약 이름 C]');

@@ -17,9 +17,11 @@ import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_result_pages.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/identity_number_field.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 class FakeImportRepository implements PrescriptionImportRepository {
@@ -119,6 +121,9 @@ Future<FakeImportRepository> _pumpApp(
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
         prescriptionImportRepositoryProvider.overrideWithValue(repository),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
           prescriptions ?? MemoryPrescriptionRepository(),
         ),
@@ -811,6 +816,40 @@ void main() {
       expect(find.byType(MyPage), findsOneWidget);
       expect(prescriptions.items, hasLength(2));
       expect(prescriptions.saveRequests, hasLength(2));
+    });
+
+    group('09-E는 간편인증에서 띄우지 않음 (12/10)', () {
+      // 같은 날(10월 2일) 처방전 촬영으로 텔미텐션을 이미 등록해 둔 사람.
+      MemoryPrescriptionRepository withPhoto() => MemoryPrescriptionRepository([
+        Prescription(
+          id: 'photo-1',
+          source: PrescriptionSource.photo,
+          date: DateTime(2026, 10, 2),
+          dispensed: true,
+          drugs: const [
+            // 품목기준코드 없이 이름으로 겹친다(띄어쓰기는 무시).
+            PrescribedDrug(name: '텔미텐션플러스정 80/12.5밀리그램'),
+          ],
+        ),
+      ]);
+
+      testWidgets('간편인증은 이미 있는 약이 있어도 묻지 않고 그대로 보낸다 (12/10 지호)', (
+        tester,
+      ) async {
+        final prescriptions = withPhoto();
+        await _pumpApp(tester, prescriptions: prescriptions);
+        await importToReview(tester);
+        await _tap(tester, find.text('확인하고 다음으로'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('이미 추가된 약이 있어요'), findsNothing);
+        final sent = prescriptions.saveRequests.single;
+        expect((sent.first['drugs']! as List).map((d) => (d as Map)['name']), [
+          '모노로바정5밀리그램',
+          '텔미텐션플러스정80/12.5밀리그램',
+        ]);
+        expect(find.byType(MyPage), findsOneWidget);
+      });
     });
   });
 

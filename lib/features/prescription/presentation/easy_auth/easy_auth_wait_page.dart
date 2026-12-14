@@ -294,23 +294,29 @@ class _AppMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final icon = switch (app) {
-      EasyAuthApp.kakao => 'assets/icons/kakao_symbol.svg',
-      EasyAuthApp.toss => 'assets/icons/toss_logo.svg',
-      EasyAuthApp.naver => null,
+    final Widget mark = switch (app) {
+      EasyAuthApp.kakao => SvgPicture.asset(
+        'assets/icons/kakao_symbol.svg',
+        width: 26,
+        height: 26,
+      ),
+      // 토스 공식 심볼 PNG(easy_auth_start_pages.dart와 같은 파일).
+      EasyAuthApp.toss => Image.asset(
+        'assets/icons/toss_symbol.png',
+        width: 26,
+        height: 26,
+      ),
+      EasyAuthApp.naver => Text(
+        'N',
+        style: textTheme.headlineSmall?.copyWith(
+          color: const Color(0xFF03C75A),
+        ),
+      ),
     };
     return Row(
       spacing: AppSpacing.s8,
       children: [
-        if (icon != null)
-          SvgPicture.asset(icon, width: 26, height: 26)
-        else
-          Text(
-            'N',
-            style: textTheme.headlineSmall?.copyWith(
-              color: const Color(0xFF03C75A),
-            ),
-          ),
+        mark,
         Text(app.label, style: textTheme.titleMedium),
       ],
     );

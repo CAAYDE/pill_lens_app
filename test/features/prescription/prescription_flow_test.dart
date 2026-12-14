@@ -5,22 +5,26 @@ import 'package:go_router/go_router.dart';
 import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
 import 'package:pilllens/app/router.dart';
+import 'package:pilllens/core/network/api_error.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/drug_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_detail_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_import_choice_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:pilllens/features/records/presentation/records_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
+import '../../support/record_fakes.dart';
 import '../../support/prescription_fakes.dart';
 
 /// 로그인된 채로 홈에서 시작한다.
 Future<void> _pumpApp(
   WidgetTester tester, {
   List<Prescription>? prescriptions,
+  MemoryPrescriptionRepository? repository,
   Size size = const Size(390, 844),
 }) async {
   tester.view.physicalSize = size;
@@ -38,10 +42,14 @@ Future<void> _pumpApp(
         ),
         socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        medicationRecordRepositoryProvider.overrideWithValue(
+          MemoryMedicationRecordRepository(),
+        ),
         prescriptionRepositoryProvider.overrideWithValue(
-          MemoryPrescriptionRepository(
-            prescriptions ?? SamplePrescriptions.imported,
-          ),
+          repository ??
+              MemoryPrescriptionRepository(
+                prescriptions ?? SamplePrescriptions.imported,
+              ),
         ),
       ],
       child: const PillLensApp(),
@@ -67,8 +75,8 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('확인 기록'));
       expect(find.byType(RecordsPage), findsOneWidget);
 
-      // 탭으로 들어오면 촬영 기록이 먼저 보이고 아직 자리만 있다.
-      expect(find.text('촬영 기록은 준비 중이에요'), findsOneWidget);
+      // 탭으로 들어오면 촬영 기록이 먼저 보인다(기록이 없으면 2-2-e1).
+      expect(find.text('아직 촬영 기록이 없어요'), findsOneWidget);
 
       await _tap(tester, find.text('처방 내역'));
       expect(find.text('2026년 9월'), findsOneWidget);
@@ -159,5 +167,96 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PrescriptionDetailPage), findsOneWidget);
     expect(find.text('처방을 찾지 못했어요.'), findsOneWidget);
+  });
+
+  group('처방 지우기 (1-2-C 맨 아래, 1-2-g, 12/11 C′)', () {
+    /// 확인 기록 > 처방 내역 > 9월 30일 카드 「자세히 보기」 > 맨 아래 「이 처방 지우기」 > 1-2-g.
+    Future<MemoryPrescriptionRepository> openConfirm(
+      WidgetTester tester,
+    ) async {
+      final repository = MemoryPrescriptionRepository(
+        SamplePrescriptions.imported,
+      );
+      await _pumpApp(tester, repository: repository);
+      await _tap(tester, find.bySemanticsLabel('확인 기록'));
+      await _tap(tester, find.text('처방 내역'));
+      // 카드에는 「···」가 없다. 목록에서 잘못 눌러 지우는 길을 없앴다.
+      expect(find.bySemanticsLabel('처방 더 보기'), findsNothing);
+      await _tap(tester, find.text('자세히 보기').first);
+      expect(find.byType(PrescriptionDetailPage), findsOneWidget);
+      await _tap(tester, find.text('이 처방 지우기'));
+      expect(find.text('이 처방을 지울까요?'), findsOneWidget);
+      // 팝업 안 요약 상자: 날짜와 출처, 약국과 병원, 약 수.
+      final dialog = find.byType(Dialog);
+      expect(
+        find.descendant(of: dialog, matching: find.text('2026년 9월 30일 처방')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('희남약국, 헥토의원')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('간편인증, 약 3개')),
+        findsOneWidget,
+      );
+      return repository;
+    }
+
+    testWidgets('확인하면 처방을 지우고 상세를 닫아 목록으로 돌아간다', (tester) async {
+      final repository = await openConfirm(tester);
+      await _tap(tester, find.text('지우기'));
+      expect(repository.deleted, ['rx-20260930']);
+      expect(find.byType(PrescriptionDetailPage), findsNothing);
+      expect(find.text('처방을 지웠어요'), findsOneWidget);
+      expect(find.text('희남약국, 헥토의원'), findsNothing);
+      expect(find.text('가온약국, 한빛의원'), findsOneWidget);
+      expect(find.text('1건'), findsNWidgets(2));
+    });
+
+    testWidgets('취소하면 지우지 않고 상세에 남는다', (tester) async {
+      final repository = await openConfirm(tester);
+      await _tap(tester, find.text('취소'));
+      expect(repository.deleted, isEmpty);
+      expect(find.byType(PrescriptionDetailPage), findsOneWidget);
+    });
+
+    testWidgets('이미 없는 처방(PRESCRIPTION_NOT_FOUND)은 지운 것으로 보고 목록을 새로 읽는다', (
+      tester,
+    ) async {
+      final repository = await openConfirm(tester);
+      // 확인 팝업이 떠 있는 사이 다른 곳에서 지워진 경우.
+      await repository.deletePrescription('rx-20260930');
+      await _tap(tester, find.text('지우기'));
+      expect(find.byType(PrescriptionDetailPage), findsNothing);
+      expect(find.text('처방을 지웠어요'), findsOneWidget);
+      expect(find.text('희남약국, 헥토의원'), findsNothing);
+    });
+
+    testWidgets('다른 오류면 서버 문구를 보이고 상세에 남는다', (tester) async {
+      final repository = await openConfirm(tester);
+      repository.deleteError = apiError(
+        ApiErrorCode.commonInternalError,
+        '잠시 후 다시 시도해 주세요',
+      );
+      await _tap(tester, find.text('지우기'));
+      expect(repository.deleted, isEmpty);
+      expect(find.byType(PrescriptionDetailPage), findsOneWidget);
+      expect(find.text('잠시 후 다시 시도해 주세요'), findsOneWidget);
+    });
+
+    testWidgets('홈 처방 카드로 들어와 지우면 홈으로 돌아간다', (tester) async {
+      final repository = MemoryPrescriptionRepository(
+        SamplePrescriptions.imported,
+      );
+      await _pumpApp(tester, repository: repository);
+      await _tap(tester, find.text('희남약국\n헥토의원'));
+      await _tap(tester, find.text('이 처방 지우기'));
+      await _tap(tester, find.text('지우기'));
+      expect(repository.deleted, ['rx-20260930']);
+      expect(find.byType(PrescriptionDetailPage), findsNothing);
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.text('희남약국\n헥토의원'), findsNothing);
+    });
   });
 }

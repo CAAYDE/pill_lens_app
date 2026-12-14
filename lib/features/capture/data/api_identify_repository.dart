@@ -67,12 +67,13 @@ DetectedPill _pillFromJson(Map<String, dynamic> json) {
       for (final item in json['candidates'] as List<dynamic>? ?? const [])
         if ((item as Map<String, dynamic>)['drug']
             case final Map<String, dynamic> drug)
-          _drugFromJson(drug),
+          candidateDrugFromJson(drug),
     ],
   );
 }
 
-CandidateDrug _drugFromJson(Map<String, dynamic> json) => CandidateDrug(
+/// 검색 결과 1건 형식의 약 정보. 식별 후보, 복용 기록 목록(#103)의 `drug`가 같은 형식이다.
+CandidateDrug candidateDrugFromJson(Map<String, dynamic> json) => CandidateDrug(
   itemSeq: json['itemSeq'] as String,
   name: json['itemName'] as String,
   company: _text(json['entpName']),
