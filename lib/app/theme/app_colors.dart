@@ -6,6 +6,7 @@ abstract final class AppColors {
   static const primaryPressed = Color(0xFF323276);
   static const primaryTint = Color(0xFFDCDCEC);
   static const brandSurface = Color(0xFFF4F4F9);
+  static const brandBlue = Color(0xFF2E75B6);
   static const brandAccent = Color(0xFF09B7A9);
 
   static const caution = Color(0xFFC2410C);
@@ -43,5 +44,20 @@ abstract final class AppRadius {
   static const md = 12.0;
   static const lg = 16.0;
   static const xl = 24.0;
+  static const segmentItem = 22.0;
+  static const segmentTrack = 26.0;
   static const full = 999.0;
+}
+
+abstract final class AppShadows {
+  static const button = BoxShadow(
+    color: Color(0x1F262B38),
+    offset: Offset(0, 4),
+    blurRadius: 12,
+  );
+  static const segment = BoxShadow(
+    color: Color(0x1F262B38),
+    offset: Offset(0, 2),
+    blurRadius: 6,
+  );
 }

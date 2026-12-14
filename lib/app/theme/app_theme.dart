@@ -11,10 +11,24 @@ abstract final class AppTheme {
     borderRadius: BorderRadius.circular(AppRadius.md),
   );
 
+  static final _buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadius.xl),
+  );
+
+  static Widget _buttonBackground(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) {
+    if (states.contains(WidgetState.disabled)) return child ?? const SizedBox();
+    return CustomPaint(painter: const _ButtonShadowPainter(), child: child);
+  }
+
   static ThemeData light() {
     const colorScheme = ColorScheme.light(
       primary: AppColors.primary,
       onPrimary: AppColors.onBrand,
+      secondary: AppColors.brandBlue,
       primaryContainer: AppColors.primaryTint,
       onPrimaryContainer: AppColors.primaryPressed,
       error: AppColors.error,
@@ -40,9 +54,9 @@ abstract final class AppTheme {
           disabledBackgroundColor: AppColors.lineDefault,
           disabledForegroundColor: AppColors.textSecondary,
           minimumSize: const Size.fromHeight(_buttonHeight),
-          shape: _shape,
+          shape: _buttonShape,
           textStyle: textTheme.labelLarge,
-        ),
+        ).copyWith(backgroundBuilder: _buttonBackground),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -51,9 +65,9 @@ abstract final class AppTheme {
           disabledForegroundColor: AppColors.textSecondary,
           minimumSize: const Size.fromHeight(_buttonHeight),
           side: const BorderSide(color: AppColors.primary, width: 1.5),
-          shape: _shape,
+          shape: _buttonShape,
           textStyle: textTheme.labelLarge,
-        ),
+        ).copyWith(backgroundBuilder: _buttonBackground),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -75,4 +89,31 @@ abstract final class AppTheme {
       ),
     );
   }
+}
+
+class _ButtonShadowPainter extends CustomPainter {
+  const _ButtonShadowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const shadow = AppShadows.button;
+    final outline = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(AppRadius.xl),
+    );
+    canvas.save();
+    // The button's Material already paints its surface underneath this layer.
+    // Exclude it so the shadow stays outside even on transparent outlines.
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(outline.outerRect.inflate(shadow.blurRadius * 3))
+        ..addRRect(outline),
+    );
+    canvas.drawRRect(outline.shift(shadow.offset), shadow.toPaint());
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ButtonShadowPainter oldDelegate) => false;
 }

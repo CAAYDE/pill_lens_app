@@ -64,14 +64,10 @@ class MedicationRecord {
   final DateTime takenAt;
   final List<MedicationRecordDrug> drugs;
 
-  /// 사용자가 바꾼 제목(2-2-a). 없으면 화면이 확인 시각으로 이름을 붙인다.
-  /// 서버에 제목 필드가 아직 없어 지금은 늘 null이다.
+  /// 사용자가 바꾼 제목(2-2-a, 서버 #105). 없으면 화면이 확인 시각으로 이름을 붙인다.
   final String? title;
 
-  MedicationRecord copyWith({String? title}) => MedicationRecord(
-    id: id,
-    takenAt: takenAt,
-    drugs: drugs,
-    title: title ?? this.title,
-  );
+  /// 제목만 바꾼 사본. null이면 제목을 지운다.
+  MedicationRecord withTitle(String? title) =>
+      MedicationRecord(id: id, takenAt: takenAt, drugs: drugs, title: title);
 }

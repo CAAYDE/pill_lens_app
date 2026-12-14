@@ -24,9 +24,14 @@ enum RecordsTab {
 }
 
 class RecordsPage extends StatefulWidget {
-  const RecordsPage({super.key, this.initialTab = RecordsTab.photo});
+  const RecordsPage({
+    super.key,
+    this.initialTab = RecordsTab.photo,
+    this.previousTab,
+  });
 
   final RecordsTab initialTab;
+  final AppTab? previousTab;
 
   @override
   State<RecordsPage> createState() => _RecordsPageState();
@@ -55,6 +60,7 @@ class _RecordsPageState extends State<RecordsPage> {
         extendBody: true,
         bottomNavigationBar: AppBottomNav(
           current: AppTab.history,
+          previousTab: widget.previousTab,
           onTap: (tab) => openAppTab(context, tab, current: AppTab.history),
         ),
         body: SafeArea(
@@ -153,36 +159,44 @@ class _TabSwitch extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.s4),
       decoration: BoxDecoration(
         color: AppColors.brandSurface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.segmentTrack),
       ),
       child: Row(
         spacing: AppSpacing.s4,
         children: [
           for (final tab in RecordsTab.values)
             Expanded(
-              child: Semantics(
-                selected: tab == current,
-                button: true,
-                child: Material(
-                  color: tab == current
-                      ? AppColors.primary
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => onChanged(tab),
-                    child: SizedBox(
-                      height: 44,
-                      child: Center(
-                        child: Text(
-                          tab.label,
-                          style: textTheme.labelMedium?.copyWith(
-                            color: tab == current
-                                ? AppColors.onBrand
-                                : AppColors.textSecondary,
-                            fontWeight: tab == current
-                                ? FontWeight.w700
-                                : FontWeight.w600,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.segmentItem),
+                  boxShadow: tab == current ? const [AppShadows.segment] : null,
+                ),
+                child: Semantics(
+                  selected: tab == current,
+                  button: true,
+                  child: Material(
+                    color: tab == current
+                        ? AppColors.primary
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.segmentItem),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(
+                        AppRadius.segmentItem,
+                      ),
+                      onTap: () => onChanged(tab),
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(
+                            tab.label,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: tab == current
+                                  ? AppColors.onBrand
+                                  : AppColors.textSecondary,
+                              fontWeight: tab == current
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),

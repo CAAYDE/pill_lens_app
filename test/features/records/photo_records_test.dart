@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
 import 'package:pilllens/app/router.dart';
+import 'package:pilllens/core/network/api_error.dart';
 import 'package:pilllens/features/capture/presentation/capture_page.dart';
 import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
@@ -243,24 +244,92 @@ void main() {
       expect(find.text('기록 없음'), findsOneWidget);
     });
 
-    testWidgets('서버에 API가 없으면 준비 중이라고 알리고 바꾸지 않는다', (tester) async {
-      final records = MemoryMedicationRecordRepository(
-        _recordsAroundNow(),
-        false,
-      );
+    testWidgets('제목을 비우고 저장하면 제목을 지워 확인 시각으로 돌아간다', (tester) async {
+      final records = MemoryMedicationRecordRepository([
+        for (final record in _recordsAroundNow())
+          record.id == 'this' ? record.withTitle('아침 약') : record,
+      ]);
+      await _pumpRecords(tester, records);
+      expect(find.text('아침 약'), findsOneWidget);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await tester.enterText(find.byType(TextField), '   ');
+      await _tap(tester, find.text('저장'));
+
+      expect(records.renamed, [('this', null)]);
+      expect(find.text('아침 약'), findsNothing);
+      expect(find.text(_title(records.items.first.takenAt)), findsOneWidget);
+    });
+
+    testWidgets('제목을 바꾸지 않고 저장하면 서버를 부르지 않는다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow());
+      await _pumpRecords(tester, records);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await _tap(tester, find.text('저장'));
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await tester.enterText(find.byType(TextField), '');
+      await _tap(tester, find.text('저장'));
+
+      expect(records.renamed, isEmpty);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('제목 바꾸기가 실패하면 서버 문구를 보이고 제목은 그대로다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..editError = const ApiException(
+          code: ApiErrorCode.medicationRecordNotFound,
+          message: '복용 기록을 찾을 수 없습니다.',
+        );
       await _pumpRecords(tester, records);
       final title = _title(records.items.first.takenAt);
+      final fetchesBefore = records.fetchCount;
 
       await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
       await tester.enterText(find.byType(TextField), '아침 약');
       await _tap(tester, find.text('저장'));
-      expect(find.text('제목 바꾸기는 아직 준비 중이에요'), findsOneWidget);
+
+      expect(find.text('복용 기록을 찾을 수 없습니다.'), findsOneWidget);
       expect(find.text(title), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      // 다른 기기에서 지운 기록이면 목록을 새로 읽는다.
+      expect(records.fetchCount, greaterThan(fetchesBefore));
+    });
+
+    testWidgets('이미 지워진 기록(MEDICATION_RECORD_NOT_FOUND)은 지운 것으로 본다', (
+      tester,
+    ) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..editError = const ApiException(
+          code: ApiErrorCode.medicationRecordNotFound,
+          message: '복용 기록을 찾을 수 없습니다.',
+        );
+      await _pumpRecords(tester, records);
 
       await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
       await _tap(tester, find.byTooltip('기록 지우기'));
       await _tap(tester, find.text('지우기'));
-      expect(find.text('기록 지우기는 아직 준비 중이에요'), findsOneWidget);
+
+      expect(find.text('기록을 지웠어요'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('다른 오류로 지우기가 실패하면 서버 문구를 보이고 기록은 남는다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..editError = const ApiException(
+          code: ApiErrorCode.unknown,
+          message: '잠시 후 다시 시도해 주세요.',
+        );
+      await _pumpRecords(tester, records);
+
+      await _tap(tester, find.bySemanticsLabel('이름 바꾸기와 지우기'));
+      await _tap(tester, find.byTooltip('기록 지우기'));
+      await _tap(tester, find.text('지우기'));
+
+      expect(find.text('잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('기록을 지웠어요'), findsNothing);
+      // 편집 칸이 그대로 열려 있어 다시 시도하거나 저장으로 닫을 수 있다.
+      expect(find.byType(TextField), findsOneWidget);
       expect(records.items, hasLength(_recordsAroundNow().length));
     });
   });

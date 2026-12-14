@@ -76,6 +76,10 @@ enum ApiErrorCode {
   /// 목록을 새로 읽는다.
   prescriptionNotFound('PRESCRIPTION_NOT_FOUND'),
 
+  /// 복용 기록이 없거나 내 기록이 아님(제목 수정, 삭제. 백엔드 #105). 다른 기기에서 이미 지운 경우.
+  /// 목록을 새로 읽는다.
+  medicationRecordNotFound('MEDICATION_RECORD_NOT_FOUND'),
+
   /// 이메일 인증번호를 요청하지 않음. 인증번호 발송부터 진행한다.
   emailCodeNotRequested('EMAIL_CODE_NOT_REQUESTED'),
 

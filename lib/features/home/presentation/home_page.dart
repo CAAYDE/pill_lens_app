@@ -18,7 +18,9 @@ import 'home_providers.dart';
 import 'widgets/home_sections.dart';
 
 class HomePage extends ConsumerWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.previousTab});
+
+  final AppTab? previousTab;
 
   /// 홈에서 뒤로 가기를 누르면 바로 닫지 않고 한 번 물어본다.
   Future<void> _confirmExit(BuildContext context) async {
@@ -54,6 +56,7 @@ class HomePage extends ConsumerWidget {
       extendBody: true,
       bottomNavigationBar: AppBottomNav(
         current: AppTab.home,
+        previousTab: previousTab,
         onTap: (tab) => openAppTab(context, tab, current: AppTab.home),
       ),
       body: SafeArea(

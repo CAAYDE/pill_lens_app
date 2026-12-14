@@ -551,9 +551,14 @@ class _CameraBlocked extends StatelessWidget {
             style: textTheme.bodySmall?.copyWith(color: muted),
           ),
           const Spacer(),
-          FilledButton(onPressed: onRetry, child: const Text('카메라 다시 켜기')),
+          FilledButton(
+            clipBehavior: Clip.none,
+            onPressed: onRetry,
+            child: const Text('카메라 다시 켜기'),
+          ),
           const SizedBox(height: AppSpacing.s12),
           OutlinedButton(
+            clipBehavior: Clip.none,
             onPressed: onAlbum,
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.onBrand,

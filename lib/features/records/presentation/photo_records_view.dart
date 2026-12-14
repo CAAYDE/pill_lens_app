@@ -351,6 +351,7 @@ class _EmptyRecords extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.s16),
             FilledButton(
+              clipBehavior: Clip.none,
               onPressed: () => context.pushNamed(Routes.capture),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),

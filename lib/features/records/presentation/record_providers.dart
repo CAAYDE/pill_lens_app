@@ -70,7 +70,8 @@ String formatTakenAt(DateTime at) =>
 String recordTitle(MedicationRecord record) =>
     record.title ?? formatTakenAt(record.takenAt);
 
-/// 기록 한 건(2-2-c). 상세 API가 없어 목록에서 찾는다. 없으면 null.
+/// 기록 한 건(2-2-c). 목록에서 찾는다. 없으면 null.
+/// 상세 API(#108, 12/12)는 병용금기 주의를 붙일 때 쓴다(서버 #107 결정 뒤).
 /// 목록에 이미 약 정보까지 다 들어 있어서 상세를 따로 부를 이유가 없다. 같은 목록을 보니
 /// 목록과 상세가 서로 다른 내용을 보일 일도 없다.
 final medicationRecordProvider = Provider.autoDispose

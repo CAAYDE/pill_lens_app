@@ -118,6 +118,8 @@ void main() {
     final record = records.single;
     expect(record.id, '15');
     expect(record.takenAt, DateTime(2026, 12, 3, 10, 59));
+    // title이 없으면(#105 전 응답, 저장 직후) null이라 화면이 확인 시각을 보인다.
+    expect(record.title, isNull);
     final [first, second] = record.drugs;
     expect(first.method, ConfirmMethod.identified);
     expect(first.startDate, DateTime(2026, 12, 3));
@@ -154,4 +156,67 @@ void main() {
       ),
     );
   });
+
+  test('목록의 title을 읽고, 공백뿐이면 제목 없음으로 본다 (#105)', () async {
+    Map<String, Object?> record(int id, Object? title) => {
+      'id': id,
+      'takenAt': '2026-12-03T10:59:00',
+      'title': title,
+      'drugs': <Object?>[],
+    };
+    final (repository, _) = _repository(
+      (_) => _ok([record(1, '아침 약'), record(2, '  '), record(3, null)]),
+    );
+
+    final records = await repository.fetchRecords();
+
+    expect([for (final r in records) r.title], ['아침 약', null, null]);
+  });
+
+  test('제목 수정은 PATCH /api/medication-records/{id}에 title을 보낸다', () async {
+    final (repository, adapter) = _repository((_) => _ok(null));
+
+    await repository.renameRecord('15', '아침 약');
+    await repository.renameRecord('15', null);
+
+    final [rename, clear] = adapter.requests;
+    expect(rename.method, 'PATCH');
+    expect(rename.path, '/api/medication-records/15');
+    expect(rename.data, {'title': '아침 약'});
+    // null을 보내면 서버가 제목을 지운다.
+    expect(clear.data, {'title': null});
+  });
+
+  test(
+    '삭제는 DELETE /api/medication-records/{id}, 없으면 MEDICATION_RECORD_NOT_FOUND',
+    () async {
+      final (repository, adapter) = _repository(
+        (options) => options.path.endsWith('/15')
+            ? _ok(null)
+            : _reply(404, {
+                'success': false,
+                'data': null,
+                'error': {
+                  'code': 'MEDICATION_RECORD_NOT_FOUND',
+                  'message': '복용 기록을 찾을 수 없습니다.',
+                },
+              }),
+      );
+
+      await repository.deleteRecord('15');
+      expect(adapter.requests.single.method, 'DELETE');
+      expect(adapter.requests.single.path, '/api/medication-records/15');
+
+      await expectLater(
+        repository.deleteRecord('16'),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.code,
+            'code',
+            ApiErrorCode.medicationRecordNotFound,
+          ),
+        ),
+      );
+    },
+  );
 }
