@@ -86,6 +86,57 @@ List<SameShotPartner> sameShotPartners(
           ),
 ];
 
+/// [number]번 알약이 같이 찍힌 다른 알약과 병용금기로 걸렸는지. 결과 카드 태그(12/14 지호)에 쓴다.
+bool hasSameShotCombination(
+  List<CapturedPill> pills,
+  Set<String> pairs,
+  int number,
+) {
+  final pill = pills.where((p) => p.number == number).firstOrNull;
+  if (pill == null) return false;
+  return pill.comparedDrugs.any(
+    (drug) => sameShotPartners(
+      pills,
+      pairs,
+      number: number,
+      itemSeq: drug.itemSeq,
+    ).isNotEmpty,
+  );
+}
+
+/// 결과 카드의 작은 「병용금기」 태그. 주황 테두리, 경고 아이콘, 글자를 함께 쓴다(색만으로 구분하지 않음).
+class CombinationTag extends StatelessWidget {
+  const CombinationTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.cautionBg,
+        border: Border.all(color: AppColors.caution),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 16,
+            color: AppColors.caution,
+          ),
+          Text(
+            '병용금기',
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(fontSize: 14, color: AppColors.caution),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 약 상세 아래쪽 「같이 찍힌 약 확인」.
 class SameShotCheckSection extends ConsumerWidget {
   const SameShotCheckSection({

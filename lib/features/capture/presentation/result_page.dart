@@ -1,6 +1,7 @@
 // 화면 1-1-2 식별 결과(1-1-2e 모두 모르는 약, 1-1-2f 모두 찾음, 1-1-2h 후보를 고른 뒤), 1-1-2g 끝내기 확인
 // 안전 규칙 5: 위쪽 요약에 「모르는 약 K개는 같이 찍힌 약 확인에서 빠졌어요」를 빼지 않는다.
-// 안전 규칙 2: 모르는 약이 있으면 「이상 없음」 같은 말을 쓰지 않는다. DUR은 약 상세(1-1-3)에서만.
+// 안전 규칙 2: 모르는 약이 있으면 「이상 없음」 같은 말을 쓰지 않는다. DUR 내용은 약 상세(1-1-3)에서만.
+// 다만 같이 찍힌 약끼리 병용금기가 걸리면 카드에 「병용금기」 태그만 붙인다(12/14 지호, 들어가 보지 않으면 놓쳐서).
 // 「기록에 저장」과 1-1-4 저장 완료 시트는 save_record.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,8 +41,10 @@ class CaptureResultPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pills = ref.watch(captureSessionProvider.select((s) => s.pills));
     if (pills.isEmpty) return const NoCaptureResult();
-    // 같이 찍힌 약 확인을 미리 불러 둔다. 약 상세가 이 결과를 쓴다(same_shot_check.dart).
-    ref.watch(sameShotPairsProvider(comparedKey(pills)));
+    // 같이 찍힌 약 확인을 미리 불러 둔다. 약 상세와 카드 태그가 이 결과를 쓴다(same_shot_check.dart).
+    final pairs =
+        ref.watch(sameShotPairsProvider(comparedKey(pills))).value ??
+        const <String>{};
 
     return CaptureLayout(
       headerTitle: '식별 결과',
@@ -61,7 +64,10 @@ class CaptureResultPage extends ConsumerWidget {
         _StatusChips(pills: pills),
         const SizedBox(height: AppSpacing.s12),
         for (final pill in pills) ...[
-          _PillCard(pill: pill),
+          _PillCard(
+            pill: pill,
+            combination: hasSameShotCombination(pills, pairs, pill.number),
+          ),
           const SizedBox(height: AppSpacing.s12),
         ],
       ],
@@ -186,9 +192,12 @@ class StatusTag extends StatelessWidget {
 }
 
 class _PillCard extends StatelessWidget {
-  const _PillCard({required this.pill});
+  const _PillCard({required this.pill, this.combination = false});
 
   final CapturedPill pill;
+
+  /// 같이 찍힌 다른 알약과 병용금기로 걸렸는지.
+  final bool combination;
 
   void _open(BuildContext context) {
     final drug = pill.pill.identifiedDrug;
@@ -254,6 +263,10 @@ class _PillCard extends StatelessWidget {
                       color: AppColors.textSecondary,
                     ),
                   ),
+                if (combination) ...[
+                  const SizedBox(height: AppSpacing.s4),
+                  const CombinationTag(),
+                ],
               ],
             ),
           ),
@@ -284,7 +297,9 @@ class _PillCard extends StatelessWidget {
       ),
     );
     return Semantics(
-      label: '${pill.number}번 알약, ${pill.status.label}',
+      label:
+          '${pill.number}번 알약, ${pill.status.label}'
+          '${combination ? ', 같이 찍힌 약과 병용금기' : ''}',
       child: switch (pill.status) {
         PillStatus.unknown => DashedBorder(
           radius: AppRadius.lg,

@@ -324,8 +324,9 @@ void main() {
       expect(combination.sent, [
         ['1', '21', '22', '23'],
       ]);
-      // 결과 화면에는 요약하지 않는다(DUR은 약 상세에서만).
-      expect(find.textContaining('병용금기'), findsNothing);
+      // 결과 카드에는 「병용금기」 태그만 붙인다(12/14). 걸린 1번과 2번(후보) 카드 두 장.
+      expect(find.text('병용금기'), findsNWidgets(2));
+      expect(find.bySemanticsLabel(RegExp('같이 찍힌 약과 병용금기')), findsNWidgets(2));
 
       await _tap(tester, find.text('타이레놀정500밀리그람'));
       expect(find.text('같이 찍힌 약 확인'), findsOneWidget);
@@ -370,6 +371,8 @@ void main() {
       await _tap(tester, find.text('이 약으로 정하기'));
 
       expect(combination.sent.last, ['1', '21']);
+      // 걸리지 않는 후보를 골랐으니 태그도 사라진다.
+      expect(find.text('병용금기'), findsNothing);
       await _tap(tester, find.text('타이레놀정500밀리그람'));
       expect(find.text('같이 찍힌 약 중에 이 약과 병용금기로 등록된 조합은 없어요.'), findsOneWidget);
     });
