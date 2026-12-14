@@ -158,7 +158,8 @@ Future<void> showSaveDoneSheet(
 );
 
 /// 「잘못 저장했어요, 기록에서 빼기」는 12/5 지호 문구 수정으로 뺌. 지우기는 촬영 기록(2-2-d)에서만.
-/// 저장 흐름에 있을 필요가 없고 삭제 API도 아직 없다. 지우기는 기록 탭에서 편집하는 쪽이 사용자에게 낫다.
+/// 저장 흐름에 있을 필요가 없고, 지우기는 기록 탭에서 편집하는 쪽이 사용자에게 낫다.
+/// 12/12 삭제 API(#105)가 생겼지만 이 판단은 그대로라 다시 넣지 않았다.
 /// 1-1-4. 화면 절반 높이, 「홈으로」는 맨 아래(12/5 지호). 체크 표시는 열릴 때 한 번 커지며 나타난다.
 class SaveDoneSheet extends StatelessWidget {
   const SaveDoneSheet({super.key, required this.summary});
