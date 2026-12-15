@@ -1,5 +1,4 @@
 // 화면 3 마이페이지, 3-2 로그아웃 확인, 3-3 회원 탈퇴 확인
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -8,21 +7,13 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/network/api_error.dart';
-import '../../../core/storage/app_prefs.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_toast.dart';
-import '../../../dev/ocr_lab/ocr_lab_page.dart';
+import '../../../core/widgets/profile_avatar.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/session_controller.dart';
-
-extension LoginMethodLabel on LoginMethod {
-  String get label => switch (this) {
-    LoginMethod.email => '이메일',
-    LoginMethod.kakao => '카카오',
-    LoginMethod.naver => '네이버',
-  };
-}
+import 'login_method_row.dart';
 
 class MyPage extends ConsumerStatefulWidget {
   const MyPage({super.key});
@@ -141,14 +132,6 @@ class _MyPageState extends ConsumerState<MyPage> {
                     _UnderlineLink(label: '회원 탈퇴', onTap: _withdraw),
                   ],
                 ),
-                // 개발용 시험 화면. 릴리스 빌드에서는 kDebugMode가 false라 코드째 빠진다.
-                if (kDebugMode) ...[
-                  const SizedBox(height: AppSpacing.s32),
-                  _UnderlineLink(
-                    label: '개발: OCR 시험',
-                    onTap: () => OcrLabPage.open(context),
-                  ),
-                ],
               ],
             ),
           ),
@@ -181,33 +164,6 @@ class _CardBox extends StatelessWidget {
   }
 }
 
-/// 프로필 사진은 쓰지 않고 단색 사람 아이콘 하나만 보인다(11/6).
-class ProfileAvatar extends StatelessWidget {
-  const ProfileAvatar({super.key, required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final iconSize = size * 34 / 72;
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: AppColors.brandSurface,
-        shape: BoxShape.circle,
-      ),
-      child: SvgPicture.asset(
-        'assets/icons/user.svg',
-        width: iconSize,
-        height: iconSize,
-        excludeFromSemantics: true,
-      ),
-    );
-  }
-}
-
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({required this.me});
 
@@ -224,7 +180,7 @@ class _ProfileCard extends StatelessWidget {
           Row(
             spacing: AppSpacing.s16,
             children: [
-              const ProfileAvatar(size: 72),
+              ProfileAvatar(size: 72, url: me.profileImageUrl),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,10 +201,8 @@ class _ProfileCard extends StatelessWidget {
             ),
             Text('로그인 수단', style: muted),
             const SizedBox(height: 6),
-            Text(
-              me.loginMethods.map((method) => method.label).join(', '),
-              style: textTheme.labelMedium,
-            ),
+            for (final method in me.loginMethods)
+              LoginMethodRow(method: method, style: textTheme.labelMedium),
           ],
         ],
       ),

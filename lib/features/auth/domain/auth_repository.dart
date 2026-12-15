@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/storage/token_storage.dart';
 import 'auth_models.dart';
 
@@ -48,6 +50,9 @@ abstract interface class AuthRepository {
   Future<Me> fetchMe();
 
   // 마이페이지 (3-1 이름 수정, 3-1-1 비밀번호 수정, 3-3 회원 탈퇴)
+  Future<void> uploadProfileImage(Uint8List jpeg);
+  Future<void> deleteProfileImage();
+
   Future<void> updateName(String name);
 
   /// 성공하면 서버가 이 기기를 포함한 모든 기기를 로그아웃시킨다.

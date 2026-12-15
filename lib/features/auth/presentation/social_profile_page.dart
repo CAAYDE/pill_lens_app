@@ -22,6 +22,7 @@ class SocialProfilePage extends StatelessWidget {
           ? '${args.provider.label}에서 가져왔어요. 수정할 수 있어요.'
           : '알약렌즈에서 표시할 이름이에요',
       initialName: args.suggestedName,
+      profileImageUrl: args.profileImageUrl,
       onSubmit: (name) => context.pushNamed(
         Routes.socialTerms,
         extra: SocialSignupTermsArgs(signup: args, name: name),

@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
@@ -9,6 +13,7 @@ import 'package:pilllens/features/auth/domain/auth_models.dart';
 import 'package:pilllens/features/auth/presentation/password/password_email_page.dart';
 import 'package:pilllens/features/auth/presentation/password/password_new_page.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
+import 'package:pilllens/features/mypage/presentation/login_method_row.dart';
 import 'package:pilllens/features/mypage/presentation/my_page.dart';
 import 'package:pilllens/features/mypage/presentation/password_change_page.dart';
 import 'package:pilllens/features/mypage/presentation/profile_edit_page.dart';
@@ -35,6 +40,8 @@ class _Setup {
 Future<_Setup> _openMyPage(
   WidgetTester tester, {
   LoginMethod method = LoginMethod.email,
+  String? photo,
+  Uint8List? selectedPhoto,
   Size size = const Size(390, 844),
 }) async {
   tester.view.physicalSize = size;
@@ -43,12 +50,21 @@ Future<_Setup> _openMyPage(
   SharedPreferences.setMockInitialValues({'lastLoginMethod': method.name});
   final prefs = await SharedPreferences.getInstance();
   final repository = FakeAuthRepository()
-    ..me = Me(id: 1, name: '김하늘', loginMethods: [method]);
+    ..me = Me(
+      profileImageUrl: photo,
+      id: 1,
+      name: '김하늘',
+      loginMethods: [method],
+    );
   final social = FakeSocialClient();
   final storage = MemoryTokenStorage(refresh: 'r');
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (selectedPhoto != null)
+          profilePhotoPickerProvider.overrideWithValue(
+            (_) async => selectedPhoto,
+          ),
         splashMinDurationProvider.overrideWithValue(Duration.zero),
         sharedPreferencesProvider.overrideWithValue(prefs),
         tokenStorageProvider.overrideWithValue(storage),
@@ -93,6 +109,24 @@ Future<void> _fill(WidgetTester tester, String label, String text) async {
 }
 
 void main() {
+  for (final method in LoginMethod.values) {
+    testWidgets('마이페이지와 프로필 수정에 ${method.name} 로그인 아이콘을 표시한다', (tester) async {
+      await _openMyPage(tester, method: method);
+      final icon = switch (method) {
+        LoginMethod.email => find.byIcon(Icons.mail_outline_rounded),
+        LoginMethod.kakao => find.byType(SvgPicture),
+        LoginMethod.naver => find.text('N'),
+      };
+      final marker = find.descendant(
+        of: find.byType(LoginMethodRow),
+        matching: icon,
+      );
+      expect(marker, findsOneWidget);
+      await _tap(tester, '프로필 수정');
+      expect(marker, findsOneWidget);
+    });
+  }
+
   for (final size in const [Size(390, 844), Size(360, 640)]) {
     testWidgets('이름, 로그인 수단, 메뉴를 보인다 (3) ${size.width.toInt()}', (
       tester,
@@ -200,6 +234,53 @@ void main() {
   });
 
   group('프로필 수정 (3-1)', () {
+    testWidgets('앨범에서 고른 사진은 이름 변경 없이 저장할 수 있다', (tester) async {
+      final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      );
+      final setup = await _openMyPage(tester, selectedPhoto: bytes);
+      await _tap(tester, '프로필 수정');
+      await tester.tap(find.byTooltip('프로필 사진 변경'));
+      await tester.pumpAndSettle();
+      await _tap(tester, '앨범에서 선택');
+      expect(setup.repository.me.profileImageUrl, isNull);
+      expect(
+        find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage),
+        findsOneWidget,
+      );
+      await _tap(tester, '저장하기');
+      expect(setup.repository.me.profileImageUrl, isNotNull);
+      expect(setup.repository.me.name, '김하늘');
+      expect(find.byType(MyPage), findsOneWidget);
+    });
+
+    testWidgets('사진 메뉴에서 취소하면 변경되지 않고 기본 이미지는 저장 후에만 반영된다', (tester) async {
+      const url = 'https://example.org/user.jpg';
+      final setup = await _openMyPage(tester, photo: url);
+      await _tap(tester, '프로필 수정');
+      Future<void> openMenu() async {
+        await tester.tap(find.byTooltip('프로필 사진 변경'));
+        await tester.pumpAndSettle();
+      }
+
+      await openMenu();
+      expect(find.text('앨범에서 선택'), findsOneWidget);
+      expect(find.text('카메라로 촬영'), findsOneWidget);
+      await _tap(tester, '취소');
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '저장하기'))
+            .onPressed,
+        isNull,
+      );
+      await openMenu();
+      await _tap(tester, '기본 이미지로 변경');
+      expect(setup.repository.me.profileImageUrl, url);
+      await _tap(tester, '저장하기');
+      expect(setup.repository.me.profileImageUrl, isNull);
+      expect(find.byType(MyPage), findsOneWidget);
+    });
+
     testWidgets('이름을 바꿔 저장하면 마이페이지에 새 이름이 보인다', (tester) async {
       await _openMyPage(tester);
       await _tap(tester, '프로필 수정');

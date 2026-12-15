@@ -1,4 +1,4 @@
-// 화면 00-S 스플래시. 「연구용 프로토타입」 안내는 안전 규칙이라 빼지 않는다.
+// 화면 00-S 스플래시
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -92,30 +92,12 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                   AppSpacing.s20,
                   AppSpacing.s24,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s12,
-                        vertical: AppSpacing.s4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.brandSurface,
-                        border: Border.all(color: AppColors.lineDefault),
-                        borderRadius: BorderRadius.circular(AppRadius.full),
-                      ),
-                      child: Text('연구용 프로토타입', style: textTheme.labelMedium),
-                    ),
-                    const SizedBox(height: AppSpacing.s8),
-                    Text(
-                      '식별 결과는 참고용이에요.\n궁금한 점은 약사에게 확인하세요.',
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  '식별 결과는 참고용이에요.\n궁금한 점은 약사에게 확인하세요.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ),

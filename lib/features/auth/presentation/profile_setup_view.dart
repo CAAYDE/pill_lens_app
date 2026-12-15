@@ -4,6 +4,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/profile_avatar.dart';
 import '../../../core/widgets/step_bar.dart';
 
 /// 04 소셜 가입과 04-b 이메일 가입이 같이 쓰는 프로필 설정 화면 본문.
@@ -15,11 +16,13 @@ class ProfileSetupView extends StatefulWidget {
     required this.helper,
     required this.onSubmit,
     this.initialName,
+    this.profileImageUrl,
   });
 
   final String description;
   final String helper;
   final String? initialName;
+  final String? profileImageUrl;
 
   /// 앞뒤 공백을 뺀 이름을 받아 다음 화면으로 넘긴다.
   final ValueChanged<String> onSubmit;
@@ -76,18 +79,9 @@ class _ProfileSetupViewState extends State<ProfileSetupView> {
                       ),
                       const SizedBox(height: AppSpacing.s24),
                       Center(
-                        child: Container(
-                          width: _avatarSize,
-                          height: _avatarSize,
-                          decoration: const BoxDecoration(
-                            color: AppColors.brandSurface,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.person_outline,
-                            size: 44,
-                            color: AppColors.primary,
-                          ),
+                        child: ProfileAvatar(
+                          size: _avatarSize,
+                          url: widget.profileImageUrl,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.s24),

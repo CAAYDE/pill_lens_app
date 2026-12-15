@@ -80,6 +80,7 @@ void main() {
     setup.repository.socialResult = const SocialSignupRequired(
       signupToken: 'signup',
       suggestedName: '하늘',
+      profileImageUrl: 'https://example.org/k.jpg',
     );
 
     final outcome = await setup.service.signIn(SocialProvider.naver);
@@ -88,6 +89,7 @@ void main() {
     expect(args.provider, SocialProvider.naver);
     expect(args.signupToken, 'signup');
     expect(args.suggestedName, '하늘');
+    expect(args.profileImageUrl, 'https://example.org/k.jpg');
     expect(setup.status, SessionStatus.guest);
   });
 
