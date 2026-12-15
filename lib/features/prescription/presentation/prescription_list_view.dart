@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
-import '../../../core/widgets/app_toast.dart';
+import '../../records/presentation/record_period.dart';
 import '../domain/prescription_models.dart';
 import 'prescription_providers.dart';
 
@@ -14,28 +14,41 @@ import 'prescription_providers.dart';
 const _previewDrugCount = 3;
 
 /// 확인 기록 화면의 처방 내역 탭 본문. 바깥 스크롤 안에 넣는다.
-class PrescriptionListView extends ConsumerWidget {
+class PrescriptionListView extends ConsumerStatefulWidget {
   const PrescriptionListView({super.key});
 
-  void _pending(BuildContext context) => showAppToast(context, '준비 중이에요');
+  @override
+  ConsumerState<PrescriptionListView> createState() =>
+      _PrescriptionListViewState();
+}
+
+class _PrescriptionListViewState extends ConsumerState<PrescriptionListView> {
+  /// 처음에는 최근 1년(간편인증이 불러오는 범위와 같음).
+  RecordPeriod _period = const RecordPeriod(RecordPeriodKind.last1Year);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final prescriptions = ref.watch(prescriptionsProvider);
+    final now = DateTime.now();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s12,
       children: [
-        // TODO(2-2-f): 기간 시트가 생기면 연결한다.
         RecordFilterBar(
-          periodLabel: '최근 1년',
-          onPeriod: () => _pending(context),
+          period: _period,
+          onChanged: (period) => setState(() => _period = period),
         ),
         ...switch (prescriptions) {
           AsyncData(:final value) when value.isEmpty => [
             const _EmptyPrescriptions(),
           ],
-          AsyncData(:final value) => _grouped(context, value),
+          // 날짜가 없는 처방은 기간과 상관없이 늘 보인다(숨기지 않음).
+          AsyncData(:final value) => _grouped(
+            context,
+            value
+                .where((p) => p.date == null || _period.contains(p.date!, now))
+                .toList(),
+          ),
           AsyncError() => [
             _LoadFailed(onRetry: () => ref.invalidate(prescriptionsProvider)),
           ],
@@ -52,6 +65,7 @@ class PrescriptionListView extends ConsumerWidget {
 
   /// 달마다 「2026년 9월 2건」 머리를 붙인다. 목록은 이미 최신순이다.
   List<Widget> _grouped(BuildContext context, List<Prescription> items) {
+    if (items.isEmpty) return [const _EmptyPrescriptions(filtered: true)];
     final widgets = <Widget>[];
     DateTime? month;
     var firstGroup = true;
@@ -83,17 +97,23 @@ class PrescriptionListView extends ConsumerWidget {
   }
 }
 
-/// 「최근 1년 ▾」 기간 칩. 촬영 기록 탭도 같은 모양을 쓴다.
+/// 「최근 1년 ▾」 기간 칩. 누르면 바로 아래에 기간 드롭다운이 열리고, 고르면 바로 바뀐다.
+/// 촬영 기록 탭도 같은 모양을 쓴다.
 /// 목록은 늘 최신순이라 정렬 표시와 정렬 시트(2-2-g)는 두지 않는다(11/25).
 class RecordFilterBar extends StatelessWidget {
   const RecordFilterBar({
     super.key,
-    required this.periodLabel,
-    required this.onPeriod,
+    required this.period,
+    required this.onChanged,
   });
 
-  final String periodLabel;
-  final VoidCallback onPeriod;
+  final RecordPeriod period;
+  final ValueChanged<RecordPeriod> onChanged;
+
+  Future<void> _open(BuildContext chipContext) async {
+    final picked = await showRecordPeriodMenu(chipContext, period);
+    if (picked != null && picked != period) onChanged(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,35 +122,37 @@ class RecordFilterBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          Material(
-            color: AppColors.bgSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              side: const BorderSide(color: Color(0xFFC9CED5)),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              onTap: onPeriod,
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  spacing: AppSpacing.s8,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/icons/calendar_days.svg',
-                      width: 16,
-                      height: 16,
-                      excludeFromSemantics: true,
-                    ),
-                    Text(periodLabel, style: textTheme.bodySmall),
-                    SvgPicture.asset(
-                      'assets/icons/chevron_down.svg',
-                      width: 14,
-                      height: 14,
-                      excludeFromSemantics: true,
-                    ),
-                  ],
+          Builder(
+            builder: (chipContext) => Material(
+              color: AppColors.bgSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                side: const BorderSide(color: Color(0xFFC9CED5)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: () => _open(chipContext),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    spacing: AppSpacing.s8,
+                    children: [
+                      SvgPicture.asset(
+                        'assets/icons/calendar_days.svg',
+                        width: 16,
+                        height: 16,
+                        excludeFromSemantics: true,
+                      ),
+                      Text(period.label, style: textTheme.bodySmall),
+                      SvgPicture.asset(
+                        'assets/icons/chevron_down.svg',
+                        width: 14,
+                        height: 14,
+                        excludeFromSemantics: true,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -381,7 +403,10 @@ class DrugRow extends StatelessWidget {
 
 /// 1-2-e 처방 없음.
 class _EmptyPrescriptions extends StatelessWidget {
-  const _EmptyPrescriptions();
+  const _EmptyPrescriptions({this.filtered = false});
+
+  /// 처방은 있는데 고른 기간 안에 없을 때. 촬영 기록 탭처럼 「기록 없음」만 보인다.
+  final bool filtered;
 
   @override
   Widget build(BuildContext context) {
@@ -415,28 +440,30 @@ class _EmptyPrescriptions extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s12),
           Text(
-            '등록된 처방이 없어요',
+            filtered ? '기록 없음' : '등록된 처방이 없어요',
             textAlign: TextAlign.center,
             style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: AppSpacing.s12),
-          Text(
-            '처방전 촬영, 약 이름 검색, 간편인증으로\n등록할 수 있어요.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
+          if (!filtered) ...[
+            const SizedBox(height: AppSpacing.s12),
+            Text(
+              '처방전 촬영, 약 이름 검색, 간편인증으로\n등록할 수 있어요.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-          FilledButton(
-            clipBehavior: Clip.none,
-            onPressed: () => context.pushNamed(Routes.prescriptionAdd),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              textStyle: textTheme.labelMedium,
+            const SizedBox(height: AppSpacing.s16),
+            FilledButton(
+              clipBehavior: Clip.none,
+              onPressed: () => context.pushNamed(Routes.prescriptionAdd),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                textStyle: textTheme.labelMedium,
+              ),
+              child: const Text('처방 등록하기'),
             ),
-            child: const Text('처방 등록하기'),
-          ),
+          ],
         ],
       ),
     );
