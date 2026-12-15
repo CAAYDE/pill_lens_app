@@ -75,7 +75,15 @@ class _Body extends ConsumerWidget {
         ? info.ingredients.map((item) => item.label).join('\n')
         : drug.ingredients;
     final drugRows = [
-      if (ingredients != null) ('성분과 함량', ingredients),
+      if (drug.content case final content?) ...[
+        if (drug.ingredients case final capturedIngredients?)
+          ('성분명', capturedIngredients),
+        ('함량', content),
+      ] else if (ingredients != null)
+        ('성분과 함량', ingredients),
+      if (drug.formula case final formula?) ('성상', formula),
+      if (drug.drugCode case final drugCode?) ('보험 약품코드', drugCode),
+      if (drug.atcCode case final atcCode?) ('WHO-ATC 코드', atcCode),
       if (info?.className != null) ('효능 분류', info!.className!),
       if (info?.company != null) ('제조사', info!.company!),
     ];

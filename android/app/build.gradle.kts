@@ -69,3 +69,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Keep in sync with tesseract_ocr's Android engine.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.8.0")
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+}

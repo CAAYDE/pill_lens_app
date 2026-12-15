@@ -244,7 +244,9 @@ class _ImportReviewPageState extends ConsumerState<ImportReviewPage> {
       Routes.prescriptionAdded,
       extra: PrescriptionAddResult(
         source: result.source,
-        registeredAt: added?.date ?? result.registeredAt,
+        registeredAt: result.source == PrescriptionSource.photo
+            ? result.registeredAt
+            : added?.date ?? result.registeredAt,
         added: added,
         skipped: result.skipped,
       ),
