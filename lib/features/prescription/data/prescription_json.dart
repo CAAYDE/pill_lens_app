@@ -65,7 +65,7 @@ Prescription savedPrescriptionFromJson(Map<String, dynamic> json) {
 /// 고쳐야 하고, 빠뜨리면 아무 에러 없이 값이 사라진다. 어떤 키를 쓸지는 받는 서버가 정한다.
 ///
 /// 원본이 없는 약(직접 입력)은 `name`과 `itemSeq`만 보낸다(검색 응답의 `itemName`이 [PrescribedDrug.name]).
-/// 처방전 촬영처럼 투약량까지 보내고 싶으면 약의 [PrescribedDrug.raw]에 저장 요청 키로 넣으면 된다.
+/// 촬영은 약품명과 사용자가 확인한 약효·투약 정보만 보낸다.
 Map<String, Object?> prescriptionSaveJson(Prescription prescription) {
   final raw = prescription.raw;
   final date = prescription.date;
@@ -83,7 +83,16 @@ Map<String, Object?> prescriptionSaveJson(Prescription prescription) {
     'source': prescription.source.wire,
     'drugs': [
       for (final drug in prescription.drugs)
-        if (drug.raw case final raw?)
+        if (prescription.source == PrescriptionSource.photo)
+          {
+            'name': drug.name,
+            if (drug.effect != null) 'effect': drug.effect,
+            if (drug.dosePerTime != null) 'oneDose': drug.dosePerTime,
+            if (drug.timesPerDay != null)
+              'dailyDoses': drug.timesPerDay.toString(),
+            if (drug.days != null) 'totalDosingDays': drug.days.toString(),
+          }
+        else if (drug.raw case final raw?)
           raw
         else
           {

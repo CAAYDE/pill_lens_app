@@ -1,5 +1,4 @@
 // 화면 05 처방 내역 불러오기 (분기, 가입 직후), 05-M 처방 추가 (마이페이지, 홈, 확인 기록에서)
-// 간편인증(05-A)과 직접 입력(05-C)으로 갈라 보낸다. 처방전 촬영(05-B)은 아직 「준비 중이에요」.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,7 +7,6 @@ import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_header.dart';
-import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/step_bar.dart';
 import 'easy_auth/easy_auth_flow.dart';
 
@@ -58,10 +56,8 @@ class _PrescriptionImportChoicePageState
         context.goNamed(Routes.home);
       case PrescriptionImportMethod.search:
         context.pushNamed(Routes.drugSearch, extra: !_adding);
-      // TODO(05-B): 처방전 촬영(OCR, 앱 온디바이스) 화면이 생기면 연결한다.
       case PrescriptionImportMethod.photo:
-        showAppToast(context, '준비 중이에요');
-        if (!_adding) context.goNamed(Routes.home);
+        context.pushNamed(Routes.prescriptionPhoto, extra: !_adding);
     }
   }
 

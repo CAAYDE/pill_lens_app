@@ -82,6 +82,10 @@ class PrescribedDrug {
     this.timesPerDay,
     this.days,
     this.ingredients,
+    this.content,
+    this.formula,
+    this.drugCode,
+    this.atcCode,
     this.itemSeq,
     this.raw,
   });
@@ -101,6 +105,11 @@ class PrescribedDrug {
 
   /// 「아세트아미노펜 500mg」.
   final String? ingredients;
+
+  final String? content;
+  final String? formula;
+  final String? drugCode;
+  final String? atcCode;
 
   /// 간편인증 불러오기 응답의 약 한 개 원본. 화면용 값(「1정」 등)으로 바꾸기 전 값이라
   /// 저장할 때 이것을 그대로 보낸다(백엔드 #99). 09-B에서 약을 빼면 이 값도 같이 빠진다.
