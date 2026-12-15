@@ -6,6 +6,7 @@
 // 돌아온 직후 화면 전체가 하얗게 남았다(11/25).
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -16,6 +17,7 @@ class OcrPreprocessOptions {
     required this.shortSide,
     this.grayscale = true,
     this.contrast = 1.5,
+    this.adaptiveThreshold = false,
   });
 
   /// 짧은 변을 이 길이로 줄인다(키우지는 않는다).
@@ -25,7 +27,9 @@ class OcrPreprocessOptions {
   /// 1.0이면 그대로. 가운데 회색(128)을 기준으로 밝은 곳은 더 밝게, 어두운 곳은 더 어둡게.
   final double contrast;
 
-  bool get filters => grayscale || contrast != 1.0;
+  final bool adaptiveThreshold;
+
+  bool get filters => adaptiveThreshold || grayscale || contrast != 1.0;
 }
 
 class PreprocessedImage {
@@ -40,6 +44,26 @@ class PreprocessedImage {
   final int width;
   final int height;
   final Duration elapsed;
+}
+
+/// Reads dimensions for the lab summary while passing the original file to ML Kit.
+Future<PreprocessedImage> originalImageForOcr(String path) async {
+  final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      return PreprocessedImage(
+        path: path,
+        width: descriptor.width,
+        height: descriptor.height,
+        elapsed: Duration.zero,
+      );
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
 }
 
 /// [sourcePath] 사진을 손봐서 [outDir]에 쓴다. 필터가 있으면 BMP, 없으면 JPEG.
@@ -97,6 +121,7 @@ Future<PreprocessedImage> preprocessForOcr(
     );
     final grayscale = options.grayscale;
     final contrast = options.contrast;
+    final adaptiveThreshold = options.adaptiveThreshold;
     final bmp = await Isolate.run(
       () => encodeAdjustedBmp(
         pixels,
@@ -104,6 +129,7 @@ Future<PreprocessedImage> preprocessForOcr(
         height,
         grayscale: grayscale,
         contrast: contrast,
+        adaptiveThreshold: adaptiveThreshold,
       ),
     );
     final file = File('${outDir.path}/ocr_$stamp.bmp');
@@ -134,10 +160,12 @@ Uint8List encodeAdjustedBmp(
   int height, {
   required bool grayscale,
   required double contrast,
+  bool adaptiveThreshold = false,
 }) {
-  final bytesPerPixel = grayscale ? 1 : 3;
+  final useGrayscale = grayscale || adaptiveThreshold;
+  final bytesPerPixel = useGrayscale ? 1 : 3;
   final rowSize = (width * bytesPerPixel + 3) & ~3; // 행은 4바이트 단위로 채운다.
-  final paletteSize = grayscale ? 256 * 4 : 0;
+  final paletteSize = useGrayscale ? 256 * 4 : 0;
   final dataOffset = 14 + 40 + paletteSize;
   final fileSize = dataOffset + rowSize * height;
   final out = Uint8List(fileSize);
@@ -157,7 +185,7 @@ Uint8List encodeAdjustedBmp(
   header.setUint32(34, rowSize * height, Endian.little);
   header.setInt32(38, 2835, Endian.little); // 72dpi
   header.setInt32(42, 2835, Endian.little);
-  if (grayscale) {
+  if (useGrayscale) {
     header.setUint32(46, 256, Endian.little);
     for (var i = 0; i < 256; i++) {
       final p = 54 + i * 4;
@@ -165,6 +193,11 @@ Uint8List encodeAdjustedBmp(
       out[p + 1] = i;
       out[p + 2] = i;
     }
+  }
+
+  if (adaptiveThreshold) {
+    _writeAdaptiveThreshold(rgba, width, height, out, dataOffset, rowSize);
+    return out;
   }
 
   // 대비 표를 미리 만들어 픽셀마다 곱셈을 하지 않는다.
@@ -189,4 +222,56 @@ Uint8List encodeAdjustedBmp(
     }
   }
   return out;
+}
+
+/// 가까운 영역의 평균 밝기보다 충분히 어두운 픽셀을 글자로 남긴다.
+void _writeAdaptiveThreshold(
+  Uint8List rgba,
+  int width,
+  int height,
+  Uint8List out,
+  int dataOffset,
+  int rowSize,
+) {
+  final luminance = Uint8List(width * height);
+  for (var i = 0, src = 0; i < luminance.length; i++, src += 4) {
+    luminance[i] =
+        (77 * rgba[src] + 150 * rgba[src + 1] + 29 * rgba[src + 2]) >> 8;
+  }
+
+  final radius = (math.min(width, height) / 80).round().clamp(8, 48);
+  const minimumDifference = 12;
+  final columnSums = Uint32List(width);
+  var top = 0;
+  var bottom = 0;
+  for (var y = 0; y < height; y++) {
+    while (bottom < math.min(height, y + radius + 1)) {
+      final row = bottom++ * width;
+      for (var x = 0; x < width; x++) {
+        columnSums[x] += luminance[row + x];
+      }
+    }
+    if (top < y - radius) {
+      final row = top++ * width;
+      for (var x = 0; x < width; x++) {
+        columnSums[x] -= luminance[row + x];
+      }
+    }
+
+    var left = 0;
+    var right = 0;
+    var sum = 0;
+    final src = y * width;
+    final dst = dataOffset + (height - 1 - y) * rowSize;
+    for (var x = 0; x < width; x++) {
+      while (right < math.min(width, x + radius + 1)) {
+        sum += columnSums[right++];
+      }
+      if (left < x - radius) sum -= columnSums[left++];
+      final count = (bottom - top) * (right - left);
+      out[dst + x] = (luminance[src + x] + minimumDifference) * count < sum
+          ? 0
+          : 255;
+    }
+  }
 }

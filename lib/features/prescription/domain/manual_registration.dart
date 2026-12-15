@@ -143,7 +143,9 @@ PrescriptionAddResult mergeManualEntries(
   }
   return PrescriptionAddResult(
     source: first?.source ?? source,
-    registeredAt: first?.date ?? DateTime.now(),
+    registeredAt: (first?.source ?? source) == PrescriptionSource.photo
+        ? DateTime.now()
+        : first?.date ?? DateTime.now(),
     skipped: skipped,
     added: first == null || added.isEmpty
         ? null

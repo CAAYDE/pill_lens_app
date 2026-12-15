@@ -134,7 +134,7 @@ void main() {
       });
     });
 
-    test('원본이 없는 처방전 촬영은 조제일을 알면 날짜를 보낸다', () {
+    test('처방전 촬영은 날짜, 약품명과 확인한 투약 정보만 보낸다', () {
       final json = prescriptionSaveJson(
         Prescription(
           id: 'photo-1',
@@ -142,7 +142,15 @@ void main() {
           date: DateTime(2026, 9, 3),
           dispensed: true,
           drugs: const [
-            PrescribedDrug(name: '베포탄정', raw: {'name': '베포탄정', 'oneDose': '1'}),
+            PrescribedDrug(
+              name: '베포탄정',
+              itemSeq: '123',
+              ingredients: '카탈로그 성분명',
+              effect: '확인한 약효',
+              dosePerTime: '1',
+              timesPerDay: 3,
+              days: 2,
+            ),
           ],
         ),
       );
@@ -150,7 +158,13 @@ void main() {
         'dispensedDate': '2026-09-03',
         'source': 'PHOTO',
         'drugs': [
-          {'name': '베포탄정', 'oneDose': '1'},
+          {
+            'name': '베포탄정',
+            'effect': '확인한 약효',
+            'oneDose': '1',
+            'dailyDoses': '3',
+            'totalDosingDays': '2',
+          },
         ],
       });
     });
