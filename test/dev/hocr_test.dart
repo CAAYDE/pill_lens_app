@@ -81,6 +81,30 @@ void main() {
       expect(bmp[offset + 6], closeTo(28, 1));
     });
 
+    test('적응형 이진화는 밝기가 다른 배경에서도 어두운 글자를 남긴다', () {
+      const width = 40;
+      final pixels = Uint8List(width * 4);
+      for (var x = 0; x < width; x++) {
+        final background = x < 20 ? 110 : 220;
+        final value = x == 8 || x == 31 ? background - 35 : background;
+        pixels.setRange(x * 4, x * 4 + 4, [value, value, value, 255]);
+      }
+
+      final bmp = encodeAdjustedBmp(
+        pixels,
+        width,
+        1,
+        grayscale: false,
+        contrast: 1,
+        adaptiveThreshold: true,
+      );
+      final offset = u32(bmp, 10);
+      expect(bmp[offset + 7], 255);
+      expect(bmp[offset + 8], 0);
+      expect(bmp[offset + 30], 255);
+      expect(bmp[offset + 31], 0);
+    });
+
     test('컬러는 24비트 BGR', () {
       final bmp = encodeAdjustedBmp(rgba, 3, 2, grayscale: false, contrast: 1);
       const offset = 14 + 40;

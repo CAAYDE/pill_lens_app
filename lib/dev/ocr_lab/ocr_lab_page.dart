@@ -2,6 +2,7 @@
 // 디버그 빌드에서만 마이페이지 맨 아래 링크로 들어온다. 05-B 화면이 아니다.
 // 결과는 화면에만 두고 파일, 로그, 서버 어디에도 남기지 않는다(처방전에 이름, 주민번호 앞자리가 있음).
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -13,9 +14,9 @@ import '../../app/theme/app_colors.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/ocr/ocr_runner.dart';
 import 'hocr.dart';
 import 'ocr_preprocess.dart';
-import 'ocr_runner.dart';
 
 /// 이 점수 밑의 단어는 주황으로 표시한다(x_wconf 0~100).
 const _lowConfidence = 60;
@@ -42,20 +43,24 @@ class _OcrLabPageState extends State<OcrLabPage> {
   OcrEngineChoice _engine = OcrEngineChoice.tesseract;
   int _shortSide = 2000;
   bool _grayscale = true;
+  bool _adaptiveThreshold = false;
   double _contrast = 1.5;
   bool _sortByPosition = false;
 
   bool _running = false;
   _LabResult? _result;
+  _LabResult? _previousResult;
   String? _error;
 
   bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
+  bool get _isAndroid => hocrSupported;
+  bool get _usesMlKit => _isAndroid || _isIos;
 
   @override
   void initState() {
     super.initState();
     // 실패해도 OCR을 돌릴 때 다시 하니 여기서는 조용히 넘긴다.
-    warmUpOcr().ignore();
+    if (!_usesMlKit) warmUpOcr().ignore();
   }
 
   @override
@@ -75,7 +80,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
       if (file == null || !mounted) return;
       setState(() {
         _sourcePath = file.path;
-        _result = null;
+        if (!_usesMlKit) _result = null;
         _error = null;
       });
     } on Exception {
@@ -90,29 +95,31 @@ class _OcrLabPageState extends State<OcrLabPage> {
       _running = true;
       _error = null;
     });
-    final previous = _result?.image.path;
+    final previous = _result;
+    final settings = _settingsLabel();
+    final engine = _usesMlKit ? OcrEngineChoice.mlKit : _engine;
+    final language = _language;
     try {
       final image = await _stage(
         '사진 손보는 중',
         const Duration(seconds: 60),
-        () => preprocessForOcr(
-          source,
-          OcrPreprocessOptions(
-            shortSide: _shortSide,
-            grayscale: _grayscale,
-            contrast: _contrast,
-          ),
-          outDir: _outDir,
-        ),
+        () => _usesMlKit
+            ? originalImageForOcr(source)
+            : preprocessForOcr(
+                source,
+                OcrPreprocessOptions(
+                  shortSide: _shortSide,
+                  grayscale: _grayscale,
+                  contrast: _contrast,
+                  adaptiveThreshold: _adaptiveThreshold,
+                ),
+                outDir: _outDir,
+              ),
       );
       final ocr = await _stage(
         '글자 읽는 중',
         const Duration(seconds: 180),
-        () => runOcr(
-          image.path,
-          language: _language,
-          engine: _isIos ? _engine : OcrEngineChoice.tesseract,
-        ),
+        () => runOcr(image.path, language: language, engine: engine),
       );
       final hocr = ocr.hocr;
       final lines = hocr == null
@@ -124,17 +131,22 @@ class _OcrLabPageState extends State<OcrLabPage> {
             );
       if (!mounted) return;
       setState(() {
+        if (_usesMlKit && previous?.sourcePath != source) {
+          _previousResult = previous;
+        }
         _result = _LabResult(
+          sourcePath: source,
           image: image,
           ocrElapsed: ocr.elapsed,
+          layout: ocr.layout,
           text: lines == null
               ? ocr.text
               : lines.map((line) => line.text).join('\n'),
           lines: lines,
-          settings: _settingsLabel(),
+          settings: settings,
         );
       });
-      if (previous != null) _deleteQuietly(previous);
+      if (!_usesMlKit && previous != null) _deleteQuietly(previous.image.path);
       // 지난 결과 사진이 메모리에 남지 않게.
       PaintingBinding.instance.imageCache.clear();
     } on TimeoutException {
@@ -175,13 +187,19 @@ class _OcrLabPageState extends State<OcrLabPage> {
     }
   }
 
-  String _settingsLabel() => [
-    if (_isIos) _engine.label,
-    _language,
-    '짧은 변 $_shortSide',
-    if (_grayscale) '흑백',
-    '대비 $_contrast',
-  ].join(', ');
+  String _settingsLabel() => _usesMlKit
+      ? 'ML Kit (한국어) · 원본 컬러'
+      : [
+          _engine.label,
+          if (_engine != OcrEngineChoice.mlKit) _language,
+          '짧은 변 $_shortSide',
+          if (_adaptiveThreshold)
+            '그림자 보정 (적응형 이진화)'
+          else ...[
+            if (_grayscale) '흑백',
+            '대비 $_contrast',
+          ],
+        ].join(', ');
 
   void _deleteQuietly(String path) {
     try {
@@ -208,7 +226,8 @@ class _OcrLabPageState extends State<OcrLabPage> {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.s20),
           children: [
-            Text('디버그 빌드에서만 보여요. 결과는 이 화면에만 있고 저장하지 않아요.', style: muted),
+            if (_usesMlKit) Text('가로·세로 사진을 원본 컬러로 읽어요.', style: muted),
+            Text('결과는 이 화면에서만 볼 수 있어요.', style: muted),
             const SizedBox(height: AppSpacing.s16),
             Row(
               spacing: AppSpacing.s12,
@@ -240,7 +259,7 @@ class _OcrLabPageState extends State<OcrLabPage> {
                 // 미리보기는 화면 너비만큼만 디코딩한다. 원본 그대로 두 장을 올리면
                 // M20 GPU 메모리가 모자라 화면 전체가 하얗게 된다.
                 child: Image.file(
-                  File(result?.image.path ?? path),
+                  File(result?.sourcePath == path ? result!.image.path : path),
                   height: 220,
                   fit: BoxFit.contain,
                   cacheWidth:
@@ -249,65 +268,78 @@ class _OcrLabPageState extends State<OcrLabPage> {
                           .round(),
                 ),
               ),
-              if (result != null)
+              if (result?.sourcePath == path)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.s4),
                   child: Text('OCR에 넣은 사진', style: muted),
                 ),
             ],
             const SizedBox(height: AppSpacing.s20),
-            _Section(
-              title: '설정',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.s12,
-                children: [
-                  if (_isIos)
-                    _Choice<OcrEngineChoice>(
-                      label: '엔진',
-                      value: _engine,
-                      options: {
-                        for (final e in OcrEngineChoice.values) e: e.label,
+            if (!_usesMlKit)
+              _Section(
+                title: '설정',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.s12,
+                  children: [
+                    if (_isIos)
+                      _Choice<OcrEngineChoice>(
+                        label: '엔진',
+                        value: _engine,
+                        options: {
+                          OcrEngineChoice.tesseract:
+                              OcrEngineChoice.tesseract.label,
+                          if (_isIos)
+                            OcrEngineChoice.vision:
+                                OcrEngineChoice.vision.label,
+                        },
+                        onChanged: (v) => setState(() => _engine = v),
+                      ),
+                    if (_engine != OcrEngineChoice.mlKit)
+                      _Choice<String>(
+                        label: '언어',
+                        value: _language,
+                        options: const {
+                          'kor+eng': '한국어 우선',
+                          'eng+kor': '영어 우선',
+                          'kor': '한국어만',
+                        },
+                        onChanged: (v) => setState(() => _language = v),
+                      ),
+                    // 원본(1300만 화소)은 M20에서 화면이 하얗게 돼서 뺐다. 3000이 상한.
+                    _Choice<int>(
+                      label: '크기(짧은 변)',
+                      value: _shortSide,
+                      options: const {
+                        1500: '1500',
+                        2000: '2000',
+                        2500: '2500',
+                        3000: '3000',
                       },
-                      onChanged: (v) => setState(() => _engine = v),
+                      onChanged: (v) => setState(() => _shortSide = v),
                     ),
-                  _Choice<String>(
-                    label: '언어',
-                    value: _language,
-                    options: const {'kor+eng': '한국어+영어', 'kor': '한국어만'},
-                    onChanged: (v) => setState(() => _language = v),
-                  ),
-                  // 원본(1300만 화소)은 M20에서 화면이 하얗게 돼서 뺐다. 3000이 상한.
-                  _Choice<int>(
-                    label: '크기(짧은 변)',
-                    value: _shortSide,
-                    options: const {
-                      1500: '1500',
-                      2000: '2000',
-                      2500: '2500',
-                      3000: '3000',
-                    },
-                    onChanged: (v) => setState(() => _shortSide = v),
-                  ),
-                  _Choice<double>(
-                    label: '대비',
-                    value: _contrast,
-                    options: {1.0: '그대로', 1.5: '1.5배', 2.0: '2배'},
-                    onChanged: (v) => setState(() => _contrast = v),
-                  ),
-                  _SwitchRow(
-                    title: '흑백으로 바꾸기',
-                    value: _grayscale,
-                    onChanged: (v) => setState(() => _grayscale = v),
-                  ),
-                  if (!hocrSupported)
-                    Text(
-                      '이 기기에서는 단어 위치와 점수를 받을 수 없어요(Android만).',
-                      style: muted,
+                    _SwitchRow(
+                      title: '그림자 보정 (적응형 이진화)',
+                      subtitle: '주변 밝기를 기준으로 글자와 배경을 구분해요.',
+                      value: _adaptiveThreshold,
+                      onChanged: (v) => setState(() => _adaptiveThreshold = v),
                     ),
-                ],
+                    if (!_adaptiveThreshold) ...[
+                      _Choice<double>(
+                        label: '대비',
+                        value: _contrast,
+                        options: {1.0: '그대로', 1.5: '1.5배', 2.0: '2배'},
+                        onChanged: (v) => setState(() => _contrast = v),
+                      ),
+                      _SwitchRow(
+                        title: '흑백으로 바꾸기',
+                        value: _grayscale,
+                        onChanged: (v) => setState(() => _grayscale = v),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: AppSpacing.s16),
             AppButton(
               label: _sourcePath == null ? '사진을 먼저 골라 주세요' : 'OCR 돌리기',
@@ -329,10 +361,26 @@ class _OcrLabPageState extends State<OcrLabPage> {
                 style: textTheme.bodyMedium?.copyWith(color: AppColors.error),
               ),
             ],
+            if (_previousResult case final previous?)
+              ExpansionTile(
+                title: const Text('이전 결과와 비교'),
+                children: [
+                  Image.file(
+                    File(previous.image.path),
+                    height: 140,
+                    fit: BoxFit.contain,
+                    cacheWidth: 500,
+                  ),
+                  Text(previous.summary, style: muted),
+                  SelectableText(
+                    previous.text.isEmpty ? '(읽은 글자 없음)' : previous.text,
+                  ),
+                ],
+              ),
             if (result != null) ...[
               const SizedBox(height: AppSpacing.s20),
               _Section(
-                title: '결과',
+                title: _usesMlKit ? '최근 결과' : '결과',
                 // 앱 테마의 TextButton은 가로로 꽉 차서(Size.fromHeight) Row 안에서는
                 // 너비가 무한대가 된다. 여기서만 최소 크기를 풀어 준다.
                 trailing: TextButton(
@@ -346,6 +394,15 @@ class _OcrLabPageState extends State<OcrLabPage> {
                   children: [
                     Text(result.settings, style: muted),
                     Text(result.summary, style: textTheme.bodyMedium),
+                    if (result.layout case final layout?)
+                      TextButton(
+                        onPressed: () => _copy(
+                          const JsonEncoder.withIndent('  ').convert(layout),
+                        ),
+                        child: const Text('텍스트와 줄 위치 복사 (JSON)'),
+                      ),
+                    if (_usesMlKit && result.sourcePath != _sourcePath)
+                      Text('위에서 선택한 사진을 아직 읽지 않았어요.', style: muted),
                     if (result.lines != null)
                       _SwitchRow(
                         title: '위에서부터 줄 순서로 보기',
@@ -384,15 +441,19 @@ class _OcrLabPageState extends State<OcrLabPage> {
 
 class _LabResult {
   const _LabResult({
+    required this.sourcePath,
     required this.image,
     required this.ocrElapsed,
+    required this.layout,
     required this.text,
     required this.lines,
     required this.settings,
   });
 
+  final String sourcePath;
   final PreprocessedImage image;
   final Duration ocrElapsed;
+  final Map<String, Object?>? layout;
   final String text;
   final List<HocrLine>? lines;
   final String settings;
@@ -400,7 +461,8 @@ class _LabResult {
   String get summary {
     final parts = [
       '${image.width}x${image.height}',
-      '전처리 ${image.elapsed.inMilliseconds}ms',
+      if (image.elapsed != Duration.zero)
+        '전처리 ${image.elapsed.inMilliseconds}ms',
       'OCR ${ocrElapsed.inMilliseconds}ms',
     ];
     if (lines case final lines?) {

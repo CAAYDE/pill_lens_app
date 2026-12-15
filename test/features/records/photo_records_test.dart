@@ -31,27 +31,36 @@ class _Catalog implements CatalogRepository {
       const [];
 }
 
-/// 이번 달, 지난달, 넉 달 전 기록 하나씩(기간 거르기는 오늘 기준이라 날짜도 오늘에서 만든다).
+/// 사흘 전, 석 달 전, 아홉 달 전, 두 해 전 기록 하나씩(기간 거르기는 오늘 기준이라 날짜도 오늘에서 만든다).
 List<MedicationRecord> _recordsAroundNow() {
   final now = DateTime.now();
   return [
     MedicationRecord(
       id: 'this',
-      takenAt: DateTime(now.year, now.month, 1, 10, 59),
+      takenAt: DateTime(now.year, now.month, now.day - 3, 10, 59),
       drugs: SampleRecords.dec18.drugs,
     ),
     MedicationRecord(
       id: 'last',
-      takenAt: DateTime(now.year, now.month - 1, 15, 8, 5),
+      takenAt: DateTime(now.year, now.month - 3, 15, 8, 5),
       drugs: SampleRecords.dec11.drugs,
     ),
     MedicationRecord(
       id: 'old',
-      takenAt: DateTime(now.year, now.month - 4, 10, 21),
+      takenAt: DateTime(now.year, now.month - 9, 10, 21),
+      drugs: SampleRecords.nov20.drugs,
+    ),
+    MedicationRecord(
+      id: 'ancient',
+      takenAt: DateTime(now.year - 2, now.month, 1, 9),
       drugs: SampleRecords.nov20.drugs,
     ),
   ];
 }
+
+String _dayHeader(DateTime at, DateTime now) => at.year == now.year
+    ? '${at.month}월 ${at.day}일'
+    : '${at.year}년 ${at.month}월 ${at.day}일';
 
 /// 로그인된 채로 확인 기록 탭(2)에서 시작한다.
 Future<ProviderContainer> _pumpRecords(
@@ -100,13 +109,13 @@ String _title(DateTime at) =>
     '${at.year}년 ${at.month}월 ${at.day}일 ${at.hour}시 ${at.minute}분';
 
 void main() {
-  testWidgets('처음에는 이번 달 기록만 날짜별로 약 목록만 보인다 (2)', (tester) async {
+  testWidgets('처음에는 최근 1개월 기록만 날짜별로 약 목록만 보인다 (2)', (tester) async {
     final items = _recordsAroundNow();
     await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
     final now = DateTime.now();
 
-    expect(find.text('${now.month}월 전체'), findsOneWidget);
-    expect(find.text('${now.month}월 1일'), findsOneWidget);
+    expect(find.text('최근 1개월'), findsOneWidget);
+    expect(find.text(_dayHeader(items[0].takenAt, now)), findsOneWidget);
     expect(find.text(_title(items[0].takenAt)), findsOneWidget);
     expect(find.text(_title(items[1].takenAt)), findsNothing);
     expect(find.text('[제품명 A]'), findsOneWidget);
@@ -129,55 +138,61 @@ void main() {
     expect(container.read(routerProvider).state.name, Routes.records);
   });
 
-  testWidgets('기간 시트로 지난달과 전체 기간을 고른다 (2-2-f)', (tester) async {
+  testWidgets('기간 드롭다운은 최근 1개월, 6개월, 1년만 있고 누르면 바로 바뀐다 (2-2-f)', (
+    tester,
+  ) async {
     final items = _recordsAroundNow();
     await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
-    final now = DateTime.now();
 
-    await _tap(tester, find.text('${now.month}월 전체'));
-    expect(find.text('기간 선택'), findsOneWidget);
-    await _tap(tester, find.text('지난달'));
-    await _tap(tester, find.text('적용하기'));
+    await _tap(tester, find.text('최근 1개월'));
+    // 드롭다운이 열려 칩과 메뉴에 같은 글자가 둘 보인다.
+    expect(find.text('최근 1개월'), findsNWidgets(2));
+    expect(find.text('최근 6개월'), findsOneWidget);
+    expect(find.text('최근 1년'), findsOneWidget);
+    expect(find.text('전체 기간'), findsNothing);
+    expect(find.textContaining('직접'), findsNothing);
+    await _tap(tester, find.text('최근 6개월').last);
 
-    final lastMonth = DateTime(now.year, now.month - 1).month;
-    expect(find.text('$lastMonth월 전체'), findsOneWidget);
+    expect(find.text('최근 6개월'), findsOneWidget);
+    expect(find.text(_title(items[0].takenAt)), findsOneWidget);
     expect(find.text(_title(items[1].takenAt)), findsOneWidget);
-    expect(find.text(_title(items[0].takenAt)), findsNothing);
+    expect(find.text(_title(items[2].takenAt)), findsNothing);
 
-    await _tap(tester, find.text('$lastMonth월 전체'));
-    await _tap(tester, find.text('전체 기간'));
-    await _tap(tester, find.text('적용하기'));
-    for (final item in items) {
-      expect(find.text(_title(item.takenAt)), findsOneWidget);
-    }
+    await _tap(tester, find.text('최근 6개월'));
+    await _tap(tester, find.text('최근 1년').last);
+    expect(find.text(_title(items[2].takenAt)), findsOneWidget);
+    expect(find.text(_title(items[3].takenAt)), findsNothing);
+
+    // 바깥을 누르면 바뀌지 않고 닫힌다.
+    await _tap(tester, find.text('최근 1년'));
+    await tester.tapAt(const Offset(10, 800));
+    await tester.pumpAndSettle();
+    expect(find.text('최근 1년'), findsOneWidget);
+    expect(find.text('최근 1개월'), findsNothing);
   });
 
-  test('기간은 날짜만 보고 끝 날짜를 포함한다', () {
-    final now = DateTime(2026, 12, 4, 15);
-    const thisMonth = RecordPeriod.thisMonth();
-    expect(thisMonth.contains(DateTime(2026, 12, 1), now), isTrue);
-    expect(thisMonth.contains(DateTime(2026, 11, 30, 23, 59), now), isFalse);
+  test('기간은 오늘에서 N달 전 같은 날부터다', () {
+    final now = DateTime(2026, 12, 13, 15);
+    const month = RecordPeriod(RecordPeriodKind.last1Month);
+    expect(month.contains(DateTime(2026, 11, 13), now), isTrue);
+    expect(month.contains(DateTime(2026, 11, 12, 23, 59), now), isFalse);
 
-    const last3 = RecordPeriod(RecordPeriodKind.last3Months);
-    expect(last3.contains(DateTime(2026, 10, 1), now), isTrue);
-    expect(last3.contains(DateTime(2026, 9, 30), now), isFalse);
+    const half = RecordPeriod(RecordPeriodKind.last6Months);
+    expect(half.contains(DateTime(2026, 6, 13), now), isTrue);
+    expect(half.contains(DateTime(2026, 6, 12), now), isFalse);
 
-    final custom = RecordPeriod(
-      RecordPeriodKind.custom,
-      range: DateTimeRange(
-        start: DateTime(2026, 11, 3),
-        end: DateTime(2026, 11, 20),
-      ),
-    );
-    expect(custom.contains(DateTime(2026, 11, 20, 23, 30), now), isTrue);
-    expect(custom.contains(DateTime(2026, 11, 21), now), isFalse);
-    expect(custom.chipLabel(now), '11월 3일부터 11월 20일까지');
-    // 해가 바뀌어도 지난달을 맞게 센다.
-    const lastMonth = RecordPeriod(RecordPeriodKind.lastMonth);
-    expect(lastMonth.chipLabel(DateTime(2027, 1, 5)), '12월 전체');
+    const year = RecordPeriod(RecordPeriodKind.last1Year);
+    expect(year.contains(DateTime(2025, 12, 13), now), isTrue);
+    expect(year.contains(DateTime(2025, 12, 12), now), isFalse);
+
+    // 그달에 같은 날이 없으면 마지막 날부터 센다.
     expect(
-      lastMonth.contains(DateTime(2026, 12, 31), DateTime(2027, 1, 5)),
+      month.contains(DateTime(2027, 2, 28), DateTime(2027, 3, 31)),
       isTrue,
+    );
+    expect(
+      month.contains(DateTime(2027, 2, 27), DateTime(2027, 3, 31)),
+      isFalse,
     );
   });
 
@@ -192,7 +207,7 @@ void main() {
     expect(container.read(routerProvider).state.name, Routes.capture);
   });
 
-  testWidgets('이번 달에 기록이 없으면 기록 없음만 보인다', (tester) async {
+  testWidgets('최근 1개월에 기록이 없으면 기록 없음만 보인다', (tester) async {
     final old = _recordsAroundNow().sublist(1);
     await _pumpRecords(tester, MemoryMedicationRecordRepository(old));
 
@@ -315,7 +330,7 @@ void main() {
       expect(find.text('기록을 지웠어요'), findsNothing);
       // 편집 칸이 그대로 열려 있어 다시 시도하거나 저장으로 닫을 수 있다.
       expect(find.byType(TextField), findsOneWidget);
-      expect(records.items, hasLength(3));
+      expect(records.items, hasLength(_recordsAroundNow().length));
     });
   });
 

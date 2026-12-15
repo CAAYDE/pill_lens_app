@@ -180,3 +180,21 @@ void leaveEasyAuth(BuildContext context, WidgetRef ref) {
   );
   if (navigator.canPop()) navigator.pop();
 }
+
+/// 07-D 「약품명 직접 입력」. 간편인증 흐름을 접고 05-C 약 직접 입력으로 간다.
+/// 처방 불러오기(05)나 처방 추가(05-M) 화면까지 돌아간 뒤 05-C를 올려서, 05-C에서 뒤로 가면
+/// 간편인증 화면이 아니라 고르던 화면이 나온다.
+void switchEasyAuthToSearch(BuildContext context, WidgetRef ref) {
+  final fromOnboarding = ref
+      .read(prescriptionImportDraftProvider)
+      .fromOnboarding;
+  ref.read(prescriptionImportDraftProvider.notifier).clear();
+  final router = GoRouter.of(context);
+  Navigator.of(context).popUntil(
+    (route) =>
+        route.settings.name == Routes.prescriptionAdd ||
+        route.settings.name == Routes.prescriptionImport ||
+        route.isFirst,
+  );
+  router.pushNamed(Routes.drugSearch, extra: fromOnboarding);
+}
