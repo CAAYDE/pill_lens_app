@@ -2,13 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/policy_text.dart';
 import '../../domain/prescription_import.dart';
+import 'easy_auth_consent_text.dart';
 import 'easy_auth_flow.dart';
 import 'easy_auth_layout.dart';
 
@@ -61,13 +63,15 @@ class _EasyAuthConsentPageState extends ConsumerState<EasyAuthConsentPage> {
           checked: _lookup,
           title: '(필수) 처방 정보 조회와 이용 동의',
           detail: '조회 정보: 처방받은 약과 처방 일자\n이용 목적: 알약 식별 후보 좁히기',
+          articles: prescriptionLookupConsent,
           onChanged: (value) => setState(() => _lookup = value),
         ),
         const SizedBox(height: AppSpacing.s12),
         _ConsentRow(
           checked: _sensitive,
           title: '(필수) 민감정보 처리 동의',
-          detail: '처방 정보는 동의한 목적에만 이용해요.\n보관 및 철회 안내를 확인해 주세요.',
+          detail: '주민등록번호는 저장하지 않아요.\n처방은 지우거나 탈퇴할 때까지 보관해요.',
+          articles: sensitiveInfoConsent,
           onChanged: (value) => setState(() => _sensitive = value),
         ),
         const SizedBox(height: AppSpacing.s16),
@@ -86,13 +90,32 @@ class _ConsentRow extends StatelessWidget {
     required this.checked,
     required this.title,
     required this.detail,
+    required this.articles,
     required this.onChanged,
   });
 
   final bool checked;
   final String title;
   final String detail;
+
+  /// 화살표를 누르면 여는 동의 전문.
+  final List<PolicyArticle> articles;
   final ValueChanged<bool> onChanged;
+
+  Future<void> _openFull(BuildContext context) async {
+    final agreed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.bgSurface,
+      barrierColor: AppColors.scrim,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (context) => ConsentFullSheet(title: title, articles: articles),
+    );
+    if (agreed ?? false) onChanged(true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,13 +156,12 @@ class _ConsentRow extends StatelessWidget {
                   ],
                 ),
               ),
-              // TODO(05-A): 동의 전문 화면이 정해지면 화살표를 눌러 열게 한다.
               Semantics(
                 button: true,
                 label: '$title 전문 보기',
                 child: InkResponse(
                   radius: 22,
-                  onTap: () => showAppToast(context, '준비 중이에요'),
+                  onTap: () => _openFull(context),
                   child: const SizedBox.square(
                     dimension: 44,
                     child: Icon(
@@ -152,6 +174,75 @@ class _ConsentRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 05-A 동의 전문. 「동의하기」를 누르면 그 항목을 체크하고 닫는다. 닫기만 하면 그대로 둔다.
+class ConsentFullSheet extends StatelessWidget {
+  const ConsentFullSheet({
+    super.key,
+    required this.title,
+    required this.articles,
+  });
+
+  final String title;
+  final List<PolicyArticle> articles;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              AppSpacing.s16,
+              AppSpacing.s8,
+              AppSpacing.s8,
+            ),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: textTheme.titleMedium)),
+                IconButton(
+                  tooltip: '닫기',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s20,
+                AppSpacing.s8,
+                AppSpacing.s20,
+                AppSpacing.s16,
+              ),
+              child: PolicyArticleList(articles: articles),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              AppSpacing.s8,
+              AppSpacing.s20,
+              AppSpacing.s20,
+            ),
+            child: AppButton(
+              label: '동의하기',
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+          ),
+        ],
       ),
     );
   }
