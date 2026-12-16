@@ -721,6 +721,39 @@ void main() {
     expect(find.text('처방 내역 추가하기'), findsOneWidget);
   });
 
+  testWidgets('가입 직후 07-D에서 처방전 사진 찍기로 가고 뒤로 가면 05가 나온다', (tester) async {
+    final repository = await _pumpApp(tester);
+    repository.completeAnswers
+      ..clear()
+      ..add(apiError(ApiErrorCode.prescriptionImportFailed));
+    final router = GoRouter.of(tester.element(find.byType(HomePage)))
+      ..goNamed(Routes.prescriptionImport);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('다음'));
+    await _tap(tester, find.text('(필수) 처방 정보 조회와 이용 동의'));
+    await _tap(tester, find.text('(필수) 민감정보 처리 동의'));
+    await _tap(tester, find.text('간편인증하고 처방 불러오기'));
+    await _tap(tester, find.text('카카오 간편인증'));
+    await _fillIdentity(tester);
+    await _tap(tester, find.text('인증 요청 보내기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EasyAuthFailedPage), findsOneWidget);
+    await _tap(tester, find.text('처방전 사진 찍기'));
+    await tester.pumpAndSettle();
+    final photoPage = find.byType(PrescriptionPhotoPage);
+    expect(photoPage, findsOneWidget);
+    // 가입 직후 흐름이면 저장 뒤 10 촬영 안내로 가야 하므로 그 값이 이어져야 한다.
+    expect(
+      tester.widget<PrescriptionPhotoPage>(photoPage).fromOnboarding,
+      isTrue,
+    );
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(router.state.name, Routes.prescriptionImport);
+  });
+
   testWidgets('불러오기에 실패하면 07-D가 뜨고 나중에 하기로 마이페이지에 돌아간다', (tester) async {
     final repository = await _pumpApp(tester);
     repository.completeAnswers
