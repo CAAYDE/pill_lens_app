@@ -19,9 +19,11 @@
 ## 남은 것
 - 서버 `terms.service-version`, `terms.privacy-version`(지금 `draft-2026-11-09`)은 준형님이 올려야 동의 기록이 맞음
 - 서비스 서버의 모으기와 보내기는 아직 없음. 나오면 문구와 다시 맞춰 볼 것
-- Figma 00-T, 00-T-1 글자는 아직 안 맞춤
 
 ## 확인
 - flutter analyze: 새로 나온 것 없음 (main에 있던 OCR 쪽 3건만)
 - flutter test 283개 통과
 - 화면으로는 아직 안 봄
+
+## Figma
+- 00-T 제5조, 00-T-1 처리방침 1~5번과 초안 날짜를 앱 문구와 똑같이 맞춤
