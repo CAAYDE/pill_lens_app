@@ -252,9 +252,12 @@ const combinationSource = '출처: 심평원 DUR 병용금기';
 
 /// 병용금기로 걸린 상대 약. 주황 테두리와 경고 아이콘, 「병용금기」 글자를 함께 쓴다(색만으로 구분하지 않음).
 class CombinationChip extends StatelessWidget {
-  const CombinationChip({super.key, required this.text});
+  const CombinationChip({super.key, required this.text, this.caption});
 
   final String text;
+
+  /// 상대 약이 있는 곳(기록 상세 2-2-c). 같이 찍힌 약 확인에서는 쓰지 않는다.
+  final String? caption;
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +298,13 @@ class CombinationChip extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (caption case final caption?)
+                  Text(
+                    caption,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
               ],
             ),
           ),

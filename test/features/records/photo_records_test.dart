@@ -356,6 +356,75 @@ void main() {
       expect(router.state.pathParameters['itemSeq'], '200000002');
     });
 
+    testWidgets('병용금기 상대 약과 출처가 약 카드에 바로 보인다 (#108)', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..warnings = {
+          SampleRecords.drugA.itemSeq: const [
+            CombinationWarning(
+              itemSeq: '1',
+              name: '[상대 약 1]',
+              source: WarningSource.sameRecord,
+            ),
+            CombinationWarning(
+              itemSeq: '2',
+              name: '[상대 약 2]',
+              source: WarningSource.prescription,
+            ),
+            CombinationWarning(
+              itemSeq: '3',
+              source: WarningSource.medicationRecord,
+            ),
+          ],
+          SampleRecords.drugB.itemSeq: const [],
+        };
+      await _pumpRecords(tester, records);
+      await _tap(tester, find.text('상세보기'));
+
+      expect(find.text('약 1개에 병용금기로 등록된 조합이 있어요.'), findsOneWidget);
+      expect(find.text('병용금기'), findsNWidgets(3));
+      expect(find.text('[상대 약 1]'), findsOneWidget);
+      expect(find.text('이 기록에 있는 약'), findsOneWidget);
+      expect(find.text('[상대 약 2]'), findsOneWidget);
+      expect(find.text('처방 내역에 있는 약'), findsOneWidget);
+      expect(find.text('이름 없는 약'), findsOneWidget);
+      expect(find.text('다른 촬영 기록에 있는 약'), findsOneWidget);
+      expect(find.textContaining('확인되지 않아요'), findsOneWidget);
+    });
+
+    testWidgets('걸린 것이 없으면 등록된 조합이 없다고만 하고 빠지는 약을 알린다', (tester) async {
+      await _pumpRecords(
+        tester,
+        MemoryMedicationRecordRepository(_recordsAroundNow()),
+      );
+      await _tap(tester, find.text('상세보기'));
+
+      expect(find.text('병용금기로 등록된 조합은 없어요.'), findsOneWidget);
+      expect(find.textContaining('모르는 약'), findsOneWidget);
+      expect(find.textContaining('확인되지 않아요'), findsOneWidget);
+      expect(find.textContaining('안전'), findsNothing);
+      expect(find.text('병용금기'), findsNothing);
+    });
+
+    testWidgets('확인에 실패하면 없음으로 보이지 않고 다시 시도할 수 있다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..warningsError = const ApiException(
+          code: ApiErrorCode.unknown,
+          message: '서버 오류',
+        );
+      await _pumpRecords(tester, records);
+      await _tap(tester, find.text('상세보기'));
+
+      expect(find.text('병용금기 확인을 하지 못했어요.'), findsOneWidget);
+      expect(find.textContaining('조합은 없어요'), findsNothing);
+      // 기록 자체는 그대로 보인다.
+      expect(find.text('[제품명 A]'), findsOneWidget);
+
+      records.warningsError = null;
+      await _tap(tester, find.text('다시 시도'));
+      expect(records.warningsFetchCount, 2);
+      expect(find.text('병용금기로 등록된 조합은 없어요.'), findsOneWidget);
+    });
+
     testWidgets('상세에서 지우면 목록으로 돌아간다', (tester) async {
       final records = MemoryMedicationRecordRepository(_recordsAroundNow());
       final container = await _pumpRecords(tester, records);
