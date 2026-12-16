@@ -70,6 +70,11 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   final renamed = <(String, String?)>[];
   final deleted = <String>[];
 
+  /// 기록의 약(itemSeq)마다 병용금기 상대 약(상세 API).
+  Map<String, List<CombinationWarning>> warnings = const {};
+  ApiException? warningsError;
+  int warningsFetchCount = 0;
+
   ApiException? listError;
   ApiException? saveError;
   ApiException? editError;
@@ -81,6 +86,15 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
     fetchCount++;
     if (listError != null) throw listError!;
     return [..._items];
+  }
+
+  @override
+  Future<Map<String, List<CombinationWarning>>> fetchCombinationWarnings(
+    String id,
+  ) async {
+    warningsFetchCount++;
+    if (warningsError != null) throw warningsError!;
+    return warnings;
   }
 
   @override

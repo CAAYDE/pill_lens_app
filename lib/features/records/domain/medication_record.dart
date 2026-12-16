@@ -49,6 +49,43 @@ class MedicationRecordDrug {
   final CandidateDrug? drug;
 }
 
+/// 병용금기인 상대 약이 있는 곳(상세 응답 `combinationWarnings[].source`, 서버 #108).
+enum WarningSource {
+  /// 같은 기록에 같이 찍힌 약.
+  sameRecord('SAME_RECORD'),
+
+  /// 다른 복용 기록의 약. 복용 기간이 겹칠 때만 온다.
+  medicationRecord('MEDICATION_RECORD'),
+
+  /// 저장된 처방의 약. 복용 기간이 겹칠 때만 온다.
+  prescription('PRESCRIPTION'),
+
+  /// 앱이 모르는 값. 걸린 약을 숨기면 안 되므로 버리지 않고 출처만 비워 보인다.
+  unknown('');
+
+  const WarningSource(this.wire);
+
+  final String wire;
+
+  static WarningSource fromWire(String? wire) =>
+      values.firstWhere((value) => value.wire == wire, orElse: () => unknown);
+}
+
+/// 기록의 약과 병용금기로 등록된 상대 약 하나.
+class CombinationWarning {
+  const CombinationWarning({
+    required this.itemSeq,
+    required this.source,
+    this.name,
+  });
+
+  final String itemSeq;
+  final WarningSource source;
+
+  /// 카탈로그에서 빠진 약이면 null.
+  final String? name;
+}
+
 /// 복용 기록 한 건(저장 한 번).
 class MedicationRecord {
   const MedicationRecord({

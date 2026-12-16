@@ -173,6 +173,65 @@ void main() {
     expect([for (final r in records) r.title], ['아침 약', null, null]);
   });
 
+  group('상세의 병용금기 (#108)', () {
+    Map<String, Object?> detail(List<Map<String, Object?>> drugs) => {
+      'id': 15,
+      'takenAt': '2026-12-05T15:25:00',
+      'drugs': drugs,
+    };
+
+    test('GET /api/medication-records/{id}에서 약마다 상대 약과 출처를 읽는다', () async {
+      final (repository, adapter) = _repository(
+        (_) => _ok(
+          detail([
+            {
+              'itemSeq': '1',
+              'combinationWarnings': [
+                {
+                  'itemSeq': '200301285',
+                  'itemName': '스포라녹스캡슐(이트라코나졸)',
+                  'source': 'PRESCRIPTION',
+                  'sourceId': 12,
+                  'startDate': '2026-12-01',
+                  'endDate': '2026-12-07',
+                },
+                // 카탈로그에서 빠진 약, 앱이 모르는 출처도 버리지 않는다.
+                {'itemSeq': '9', 'itemName': null, 'source': 'SOMETHING_NEW'},
+              ],
+            },
+            {'itemSeq': '2', 'combinationWarnings': <Object?>[]},
+          ]),
+        ),
+      );
+
+      final warnings = await repository.fetchCombinationWarnings('15');
+
+      expect(adapter.requests.single.method, 'GET');
+      expect(adapter.requests.single.path, '/api/medication-records/15');
+      final [first, second] = warnings['1']!;
+      expect(first.itemSeq, '200301285');
+      expect(first.name, '스포라녹스캡슐(이트라코나졸)');
+      expect(first.source, WarningSource.prescription);
+      expect(second.name, isNull);
+      expect(second.source, WarningSource.unknown);
+      expect(warnings['2'], isEmpty);
+    });
+
+    test('combinationWarnings가 없는 응답은 「없음」이 아니라 실패다', () async {
+      final (repository, _) = _repository(
+        (_) => _ok(
+          detail([
+            {'itemSeq': '1'},
+          ]),
+        ),
+      );
+      await expectLater(
+        repository.fetchCombinationWarnings('15'),
+        throwsA(anything),
+      );
+    });
+  });
+
   test('제목 수정은 PATCH /api/medication-records/{id}에 title을 보낸다', () async {
     final (repository, adapter) = _repository((_) => _ok(null));
 
