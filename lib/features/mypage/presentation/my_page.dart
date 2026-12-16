@@ -45,7 +45,7 @@ class _MyPageState extends ConsumerState<MyPage> {
       context,
       title: '회원 탈퇴할까요?',
       message:
-          '촬영 기록, 처방 내역, 모르는 약 사진이 모두 지워지고 되돌릴 수 없어요. '
+          '회원 정보, 처방 내역, 확인 기록이 모두 지워지고 되돌릴 수 없어요. '
           '같은 계정으로 다시 가입하면 새 계정이 만들어져요.',
       confirmLabel: '탈퇴하기',
       destructive: true,

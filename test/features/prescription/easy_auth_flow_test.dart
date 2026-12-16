@@ -18,6 +18,7 @@ import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_
 import 'package:pilllens/features/prescription/presentation/easy_auth/identity_number_field.dart';
 import 'package:pilllens/features/prescription/presentation/manual/drug_search_page.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
+import 'package:pilllens/features/prescription/presentation/prescription_photo_page.dart';
 import 'package:pilllens/features/records/presentation/record_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -695,6 +696,64 @@ void main() {
     expect(find.text('처방 내역 추가하기'), findsOneWidget);
   });
 
+  testWidgets('07-D 처방전 사진 찍기는 05-B로 가고 뒤로 가면 05-M이 나온다', (tester) async {
+    final repository = await _pumpApp(tester);
+    repository.completeAnswers
+      ..clear()
+      ..add(apiError(ApiErrorCode.prescriptionImportFailed));
+    await _openIdentityFromMyPage(tester);
+    await _fillIdentity(tester);
+    await _tap(tester, find.text('인증 요청 보내기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EasyAuthFailedPage), findsOneWidget);
+    await _tap(tester, find.text('처방전 사진 찍기'));
+    await tester.pumpAndSettle();
+    final photoPage = find.byType(PrescriptionPhotoPage);
+    expect(photoPage, findsOneWidget);
+    expect(
+      tester.widget<PrescriptionPhotoPage>(photoPage).fromOnboarding,
+      isFalse,
+    );
+
+    GoRouter.of(tester.element(photoPage)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('처방 내역 추가하기'), findsOneWidget);
+  });
+
+  testWidgets('가입 직후 07-D에서 처방전 사진 찍기로 가고 뒤로 가면 05가 나온다', (tester) async {
+    final repository = await _pumpApp(tester);
+    repository.completeAnswers
+      ..clear()
+      ..add(apiError(ApiErrorCode.prescriptionImportFailed));
+    final router = GoRouter.of(tester.element(find.byType(HomePage)))
+      ..goNamed(Routes.prescriptionImport);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('다음'));
+    await _tap(tester, find.text('(필수) 처방 정보 조회와 이용 동의'));
+    await _tap(tester, find.text('(필수) 민감정보 처리 동의'));
+    await _tap(tester, find.text('간편인증하고 처방 불러오기'));
+    await _tap(tester, find.text('카카오 간편인증'));
+    await _fillIdentity(tester);
+    await _tap(tester, find.text('인증 요청 보내기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EasyAuthFailedPage), findsOneWidget);
+    await _tap(tester, find.text('처방전 사진 찍기'));
+    await tester.pumpAndSettle();
+    final photoPage = find.byType(PrescriptionPhotoPage);
+    expect(photoPage, findsOneWidget);
+    // 가입 직후 흐름이면 저장 뒤 10 촬영 안내로 가야 하므로 그 값이 이어져야 한다.
+    expect(
+      tester.widget<PrescriptionPhotoPage>(photoPage).fromOnboarding,
+      isTrue,
+    );
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(router.state.name, Routes.prescriptionImport);
+  });
+
   testWidgets('불러오기에 실패하면 07-D가 뜨고 나중에 하기로 마이페이지에 돌아간다', (tester) async {
     final repository = await _pumpApp(tester);
     repository.completeAnswers
@@ -706,6 +765,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(EasyAuthFailedPage), findsOneWidget);
+    // 시간 만료, 정보 불일치, 네트워크 세 가지를 모두 알린다(12/16 지호).
+    expect(find.textContaining('인증 시간이 만료'), findsOneWidget);
+    expect(find.textContaining('입력한 정보가 맞지 않을'), findsOneWidget);
+    expect(find.textContaining('네트워크 연결도 확인'), findsOneWidget);
     await _tap(tester, find.text('나중에 하기'));
     await tester.pumpAndSettle();
     expect(find.byType(MyPage), findsOneWidget);

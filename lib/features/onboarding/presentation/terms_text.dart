@@ -96,5 +96,5 @@ const privacyPolicy = [
   PolicyArticle('7. 문의', ['개인정보와 서비스에 관한 문의는 아래 메일로 보내 주세요.', contactEmail]),
 ];
 
-/// 예시 주소(12/14 지호). 실제 운영 주소가 생기면 바꾼다.
-const contactEmail = 'pilllens.team@example.com';
+/// 인증번호 메일을 보내는 팀 메일(PR #37 준형님).
+const contactEmail = 'byebyebandman.pilllens@gmail.com';
