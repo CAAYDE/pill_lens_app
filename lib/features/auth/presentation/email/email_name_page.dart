@@ -12,7 +12,7 @@ class EmailNamePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ProfileSetupView(
-      description: '이름만 입력하면 가입이 끝나요.\n언제든 마이페이지에서 바꿀 수 있어요.',
+      description: '이름은 마이페이지에서 바꿀 수 있어요.',
       helper: '알약렌즈에서 표시할 이름이에요',
       onSubmit: (name) => context.pushNamed(Routes.emailTerms, extra: name),
     );

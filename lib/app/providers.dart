@@ -37,6 +37,20 @@ final appPrefsProvider = Provider<AppPrefs>(
   (ref) => AppPrefs(ref.watch(sharedPreferencesProvider)),
 );
 
+final textPercentProvider = NotifierProvider<TextPercent, int>(TextPercent.new);
+
+class TextPercent extends Notifier<int> {
+  static const min = 100;
+  static const max = 150;
+
+  @override
+  int build() => ref.watch(appPrefsProvider).textPercent.clamp(min, max);
+
+  void preview(int value) => state = value.clamp(min, max);
+
+  Future<void> save() => ref.read(appPrefsProvider).setTextPercent(state);
+}
+
 final tokenStorageProvider = Provider<TokenStorage>(
   (ref) => SecureTokenStorage(),
 );

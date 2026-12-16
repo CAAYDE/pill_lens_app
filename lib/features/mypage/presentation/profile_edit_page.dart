@@ -182,7 +182,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                         const SizedBox(height: 6),
                         Text(
                           hasEmailLogin
-                              ? '사진과 이름을 바꾸고 비밀번호를 수정할 수 있어요.'
+                              ? '사진, 이름, 비밀번호를 바꿀 수 있어요.'
                               : '사진과 이름을 바꿀 수 있어요.',
                           style: muted,
                         ),
@@ -291,7 +291,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                   ),
                 ),
                 Text(
-                  '변경사항을 저장하면 마이페이지로 돌아가요.',
+                  '저장하면 마이페이지로 돌아가요.',
                   textAlign: TextAlign.center,
                   style: muted,
                 ),

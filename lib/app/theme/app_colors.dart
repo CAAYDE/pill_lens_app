@@ -49,6 +49,14 @@ abstract final class AppRadius {
   static const full = 999.0;
 }
 
+abstract final class AppGradients {
+  static const capture = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [AppColors.brandBlue, Color(0xFF36569F), AppColors.primary],
+  );
+}
+
 abstract final class AppShadows {
   static const button = BoxShadow(
     color: Color(0x1F262B38),

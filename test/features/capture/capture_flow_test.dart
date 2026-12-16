@@ -529,9 +529,9 @@ void main() {
         RoutePaths.home,
       );
       expect(container.read(captureSessionProvider).result, isNull);
-      // 홈 최근 확인 기록이 새 목록을 읽는다.
-      expect(find.text('최근 확인 기록'), findsOneWidget);
-      expect(find.text('확인한 약 2개'), findsOneWidget);
+      // 홈 최근 촬영 내역이 새 목록을 읽는다.
+      expect(find.text('최근 촬영 내역'), findsOneWidget);
+      expect(find.text('약 2개'), findsOneWidget);
     });
 
     testWidgets('후보를 고르지 않은 알약도 저장하지 않았다고 알린다', (tester) async {

@@ -48,7 +48,7 @@ class _EasyAuthConsentPageState extends ConsumerState<EasyAuthConsentPage> {
           onPressed: () => leaveEasyAuth(context, ref),
         ),
         Text(
-          '연동하지 않아도 알약 촬영과 식별을 이용할 수 있어요.',
+          '연동 없이도 알약 촬영과 식별이 가능해요.',
           textAlign: TextAlign.center,
           style: muted,
         ),

@@ -1,4 +1,4 @@
-// 화면 1-2 / 2-1 확인 기록의 처방 내역 탭, 1-2-e 처방 없음
+// 화면 1-2 / 2-1 확인 기록의 등록 내역 탭, 1-2-e 처방 없음
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -13,7 +13,7 @@ import 'prescription_providers.dart';
 /// 처방 카드 안에 미리 보이는 약 줄 수. 나머지는 「자세히 보기」에서 본다.
 const _previewDrugCount = 3;
 
-/// 확인 기록 화면의 처방 내역 탭 본문. 바깥 스크롤 안에 넣는다.
+/// 확인 기록 화면의 등록 내역 탭 본문. 바깥 스크롤 안에 넣는다.
 class PrescriptionListView extends ConsumerStatefulWidget {
   const PrescriptionListView({super.key});
 
@@ -440,14 +440,14 @@ class _EmptyPrescriptions extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s12),
           Text(
-            filtered ? '기록 없음' : '등록된 처방이 없어요',
+            filtered ? '기록 없음' : '아직 등록한 약이 없어요',
             textAlign: TextAlign.center,
             style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           ),
           if (!filtered) ...[
             const SizedBox(height: AppSpacing.s12),
             Text(
-              '처방전 촬영, 약 이름 검색, 간편인증으로\n등록할 수 있어요.',
+              '촬영·약 이름 검색·간편인증으로 등록해요.',
               textAlign: TextAlign.center,
               style: textTheme.bodySmall?.copyWith(
                 color: AppColors.textSecondary,
@@ -461,7 +461,7 @@ class _EmptyPrescriptions extends StatelessWidget {
                 minimumSize: const Size.fromHeight(48),
                 textStyle: textTheme.labelMedium,
               ),
-              child: const Text('처방 등록하기'),
+              child: const Text('약 등록하기'),
             ),
           ],
         ],
@@ -479,7 +479,7 @@ class _LoadFailed extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text('처방 내역을 불러오지 못했어요.', style: Theme.of(context).textTheme.bodySmall),
+        Text('등록 내역을 불러오지 못했어요.', style: Theme.of(context).textTheme.bodySmall),
         TextButton(onPressed: onRetry, child: const Text('다시 시도')),
       ],
     );

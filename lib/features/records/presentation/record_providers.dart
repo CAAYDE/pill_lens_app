@@ -62,9 +62,12 @@ List<RecordDrugInput> recordDrugsFrom(List<CapturedPill> pills) {
   ];
 }
 
-/// 「2026년 12월 18일 10시 59분」. 제목을 바꾸지 않은 기록의 이름(Figma 기본값, 10/28 회의).
-String formatTakenAt(DateTime at) =>
-    '${at.year}년 ${at.month}월 ${at.day}일 ${at.hour}시 ${at.minute}분';
+/// 직접 지정한 제목이 없을 때 쓰는 촬영 일시.
+String formatTakenAt(DateTime at, {String separator = ' '}) {
+  final hour = at.hour.toString().padLeft(2, '0');
+  final minute = at.minute.toString().padLeft(2, '0');
+  return '${at.year}년 ${at.month}월 ${at.day}일$separator$hour:$minute';
+}
 
 /// 화면에 보일 기록 이름. 바꾼 제목이 없으면 확인 시각.
 String recordTitle(MedicationRecord record) =>

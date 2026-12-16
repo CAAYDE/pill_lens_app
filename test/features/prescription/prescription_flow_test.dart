@@ -69,7 +69,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 
 void main() {
   for (final size in const [Size(390, 844), Size(360, 640)]) {
-    testWidgets('확인 기록 탭에서 처방 내역을 달마다 보인다 (1-2) '
+    testWidgets('확인 기록 탭에서 등록 내역을 달마다 보인다 (1-2) '
         '${size.width.toInt()}', (tester) async {
       await _pumpApp(tester, size: size);
       await _tap(tester, find.bySemanticsLabel('확인 기록'));
@@ -78,7 +78,7 @@ void main() {
       // 탭으로 들어오면 촬영 기록이 먼저 보인다(기록이 없으면 2-2-e1).
       expect(find.text('아직 촬영 기록이 없어요'), findsOneWidget);
 
-      await _tap(tester, find.text('처방 내역'));
+      await _tap(tester, find.text('등록 내역'));
       expect(find.text('2026년 9월'), findsOneWidget);
       expect(find.text('2건'), findsOneWidget);
       expect(find.text('2026년 8월'), findsOneWidget);
@@ -87,7 +87,7 @@ void main() {
     });
   }
 
-  testWidgets('처방 내역은 최근 1년부터 보이고 기간 시트로 줄인다 (2-2-f)', (tester) async {
+  testWidgets('등록 내역은 최근 1년부터 보이고 기간 시트로 줄인다 (2-2-f)', (tester) async {
     final now = DateTime.now();
     Prescription at(String id, DateTime? date) => Prescription(
       id: id,
@@ -105,7 +105,7 @@ void main() {
       ],
     );
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
-    await _tap(tester, find.text('처방 내역'));
+    await _tap(tester, find.text('등록 내역'));
 
     expect(find.text('최근 1년'), findsOneWidget);
     expect(find.text('[약 recent]'), findsOneWidget);
@@ -135,21 +135,21 @@ void main() {
       ],
     );
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
-    await _tap(tester, find.text('처방 내역'));
+    await _tap(tester, find.text('등록 내역'));
     await _tap(tester, find.text('최근 1년'));
     await _tap(tester, find.text('최근 1개월').last);
 
     expect(find.text('기록 없음'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '처방 등록하기'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '약 등록하기'), findsNothing);
   });
 
   testWidgets('처방이 없으면 등록 안내가 뜨고 05-M으로 간다 (1-2-e)', (tester) async {
     await _pumpApp(tester, prescriptions: const []);
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
-    await _tap(tester, find.text('처방 내역'));
+    await _tap(tester, find.text('등록 내역'));
 
-    expect(find.text('등록된 처방이 없어요'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilledButton, '처방 등록하기'));
+    expect(find.text('아직 등록한 약이 없어요'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, '약 등록하기'));
 
     final page = tester.widget<PrescriptionImportChoicePage>(
       find.byType(PrescriptionImportChoicePage),
@@ -159,6 +159,19 @@ void main() {
     expect(find.text('아무것도 없어요'), findsNothing);
     // 「나중에도 추가할 수 있어요.」는 가입 직후 05에만 있다.
     expect(find.text('나중에도 추가할 수 있어요.'), findsNothing);
+  });
+
+  testWidgets('홈 등록 내역의 약 추가하기로 등록 방법을 선택한다', (tester) async {
+    await _pumpApp(tester);
+    await _tap(tester, find.text('약 추가하기'));
+    expect(
+      tester
+          .widget<PrescriptionImportChoicePage>(
+            find.byType(PrescriptionImportChoicePage),
+          )
+          .adding,
+      isTrue,
+    );
   });
 
   testWidgets('홈 처방 카드에서 처방 상세와 약품 상세로 들어간다 (1-2-C, 1-2-A)', (tester) async {
@@ -189,7 +202,7 @@ void main() {
   ) async {
     await _pumpApp(tester);
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
-    await _tap(tester, find.text('처방 내역'));
+    await _tap(tester, find.text('등록 내역'));
     expect(find.byType(RecordsPage), findsOneWidget);
     expect(find.text('희남약국, 헥토의원'), findsOneWidget);
     expect(find.text('최신순'), findsNothing);
@@ -200,9 +213,9 @@ void main() {
     expect(find.byType(RecordsPage), findsOneWidget);
   });
 
-  testWidgets('홈의 처방 내역 제목은 눌러도 확인 기록으로 가지 않는다 (11/25)', (tester) async {
+  testWidgets('홈의 등록 내역 제목은 눌러도 확인 기록으로 가지 않는다 (11/25)', (tester) async {
     await _pumpApp(tester);
-    await tester.tap(find.text('처방 내역').first);
+    await tester.tap(find.text('등록 내역').first);
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.byType(RecordsPage), findsNothing);
@@ -226,7 +239,7 @@ void main() {
   });
 
   group('처방 지우기 (1-2-C 맨 아래, 1-2-g, 12/11 C′)', () {
-    /// 확인 기록 > 처방 내역 > 9월 30일 카드 「자세히 보기」 > 맨 아래 「이 처방 지우기」 > 1-2-g.
+    /// 확인 기록 > 등록 내역 > 9월 30일 카드 「자세히 보기」 > 맨 아래 「이 처방 지우기」 > 1-2-g.
     Future<MemoryPrescriptionRepository> openConfirm(
       WidgetTester tester,
     ) async {
@@ -235,7 +248,7 @@ void main() {
       );
       await _pumpApp(tester, repository: repository);
       await _tap(tester, find.bySemanticsLabel('확인 기록'));
-      await _tap(tester, find.text('처방 내역'));
+      await _tap(tester, find.text('등록 내역'));
       // 카드에는 「···」가 없다. 목록에서 잘못 눌러 지우는 길을 없앴다.
       expect(find.bySemanticsLabel('처방 더 보기'), findsNothing);
       await _tap(tester, find.text('자세히 보기').first);

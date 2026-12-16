@@ -1,4 +1,4 @@
-// 화면 1 홈 (1, 1-b, 1-c, 1-d). 최근 확인 기록은 복용 기록 목록 API(#103).
+// 화면 1 홈 (1, 1-b, 1-c, 1-d). 최근 촬영 내역은 복용 기록 목록 API(#103).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,16 +105,12 @@ class HomePage extends ConsumerWidget {
   List<Widget> _sections(BuildContext context, HomeData data) {
     void addPrescription() => context.pushNamed(Routes.prescriptionAdd);
     final prescriptions = data.prescriptions;
-    // 간편인증으로 불러온 처방이 하나도 없으면 「등록한 약」으로 부른다(1-c).
-    final imported = prescriptions.any(
-      (item) => item.source == PrescriptionSource.easyAuth,
-    );
 
     return [
       if (data.records.isNotEmpty)
         _Section(
           title: HomeSectionTitle(
-            title: '최근 확인 기록',
+            title: '최근 촬영 내역',
             onTap: () => context.goNamed(Routes.records),
           ),
           child: HomeCardRow(
@@ -132,15 +128,16 @@ class HomePage extends ConsumerWidget {
         ),
       if (prescriptions.isEmpty)
         _Section(
-          title: const HomeSectionTitle(title: '처방 내역'),
+          title: const HomeSectionTitle(title: '등록 내역'),
           child: HomeRegisterPrescriptionCard(onTap: addPrescription),
         )
       else
         _Section(
-          // 제목은 글자만(11/25). 처방 내역 전체는 확인 기록 탭에서 본다.
-          title: HomeSectionTitle(title: imported ? '처방 내역' : '등록한 약'),
+          // 제목은 글자만(11/25). 등록 내역 전체는 확인 기록 탭에서 본다.
+          title: const HomeSectionTitle(title: '등록 내역'),
           child: HomeCardRow(
             children: [
+              HomeAddPrescriptionCard(onTap: addPrescription),
               for (final prescription in prescriptions)
                 HomePrescriptionCard(
                   prescription: prescription,
@@ -149,7 +146,6 @@ class HomePage extends ConsumerWidget {
                     pathParameters: {'id': prescription.id},
                   ),
                 ),
-              HomeAddPrescriptionCard(onTap: addPrescription),
             ],
           ),
         ),
@@ -248,7 +244,7 @@ class _LoadFailed extends StatelessWidget {
         spacing: 4,
         children: [
           Text(
-            '처방 내역과 기록을 불러오지 못했어요.',
+            '등록 내역과 촬영 기록을 불러오지 못했어요.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           TextButton(onPressed: onRetry, child: const Text('다시 시도')),

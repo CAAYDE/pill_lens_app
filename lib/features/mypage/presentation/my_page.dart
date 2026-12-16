@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/providers.dart';
 import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/network/api_error.dart';
@@ -64,8 +65,6 @@ class _MyPageState extends ConsumerState<MyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final me = ref.watch(meProvider);
 
     return Scaffold(
@@ -120,9 +119,9 @@ class _MyPageState extends ConsumerState<MyPage> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s16),
-                Text('이름은 언제든 바꿀 수 있어요.', style: muted),
+                const _TextSizeCard(),
                 const SizedBox(height: AppSpacing.s8),
-                Row(
+                Wrap(
                   spacing: AppSpacing.s20,
                   children: [
                     _UnderlineLink(
@@ -172,38 +171,31 @@ class _ProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     return _CardBox(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        spacing: AppSpacing.s16,
         children: [
-          Row(
-            spacing: AppSpacing.s16,
-            children: [
-              ProfileAvatar(size: 72, url: me.profileImageUrl),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpacing.s4,
-                  children: [
-                    if (me.name.isNotEmpty)
-                      Text(me.name, style: textTheme.titleLarge),
-                    Text('이름은 프로필 수정에서 바꿀 수 있어요', style: muted),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (me.loginMethods.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.s20),
-              child: Divider(height: 1, color: AppColors.lineDefault),
+          ProfileAvatar(size: 72, url: me.profileImageUrl),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.s8,
+              children: [
+                if (me.name.isNotEmpty)
+                  Text(me.name, style: textTheme.titleLarge),
+                for (final method in me.loginMethods)
+                  Semantics(
+                    label: '로그인 수단',
+                    child: LoginMethodRow(
+                      method: method,
+                      style: textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            Text('로그인 수단', style: muted),
-            const SizedBox(height: 6),
-            for (final method in me.loginMethods)
-              LoginMethodRow(method: method, style: textTheme.labelMedium),
-          ],
+          ),
         ],
       ),
     );
@@ -303,6 +295,7 @@ class _UnderlineLink extends StatelessWidget {
       child: SizedBox(
         height: 44,
         child: Center(
+          widthFactor: 1,
           child: Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -311,6 +304,76 @@ class _UnderlineLink extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TextSizeCard extends ConsumerWidget {
+  const _TextSizeCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final percent = ref.watch(textPercentProvider);
+    final controller = ref.read(textPercentProvider.notifier);
+    final theme = Theme.of(context).textTheme;
+    return _CardBox(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.format_size_rounded,
+                size: 20,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text('글자 크기', style: theme.labelMedium)),
+              Text(
+                '$percent%',
+                style: theme.labelMedium?.copyWith(color: AppColors.primary),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: percent == 100
+                    ? null
+                    : () {
+                        controller.preview(100);
+                        controller.save();
+                      },
+                child: const Text('기본값'),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const ExcludeSemantics(
+                child: Text('가', style: TextStyle(fontSize: 13)),
+              ),
+              Expanded(
+                child: Semantics(
+                  label: '글자 크기',
+                  child: Slider(
+                    min: TextPercent.min.toDouble(),
+                    max: TextPercent.max.toDouble(),
+                    divisions: 10,
+                    value: percent.toDouble(),
+                    semanticFormatterCallback: (value) => '${value.round()}%',
+                    onChanged: (value) => controller.preview(value.round()),
+                    onChangeEnd: (_) => controller.save(),
+                  ),
+                ),
+              ),
+              const ExcludeSemantics(
+                child: Text(
+                  '가',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

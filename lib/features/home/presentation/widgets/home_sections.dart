@@ -1,11 +1,13 @@
-// 화면 1 홈의 부품: 촬영 카드(hero), 섹션 제목, 처방 카드, 최근 확인 기록 카드.
+// 화면 1 홈의 부품: 촬영 카드(hero), 섹션 제목, 처방 카드, 최근 촬영 내역 카드.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_styles.dart';
+import '../../../capture/presentation/widgets/dashed_border.dart';
 import '../../../records/domain/medication_record.dart';
+import '../../../records/presentation/record_providers.dart';
 import '../../domain/home_models.dart';
 
 const _family = AppTextStyles.fontFamily;
@@ -32,9 +34,6 @@ const _cardCaptionStyle = TextStyle(
   color: AppColors.textSecondary,
 );
 
-/// 「처방 추가하기」 표지 바탕. 토큰에 없는 값이라 홈에서만 쓴다.
-const _addCoverColor = Color(0xFFEEF0F3);
-
 const _cardWidth = 150.0;
 
 /// 홈 맨 위 촬영 카드. 파란색에서 인디고로 내려가는 그라데이션은 로고와 이 카드에만 쓴다.
@@ -45,97 +44,39 @@ class HomeHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadius.xl);
+    final radius = BorderRadius.circular(36);
     return Semantics(
       button: true,
       child: Material(
         color: Colors.transparent,
         child: Ink(
-          height: 250,
           decoration: BoxDecoration(
             borderRadius: radius,
-            boxShadow: const [AppShadows.button],
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.brandBlue, AppColors.primary],
-              stops: [0, 0.65],
-            ),
+            gradient: AppGradients.capture,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x243E3E93),
+                offset: Offset(0, 10),
+                blurRadius: 10,
+                spreadRadius: -4,
+              ),
+            ],
           ),
           child: InkWell(
             borderRadius: radius,
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 250),
+              margin: const EdgeInsets.all(2),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(34),
+                border: Border.all(color: const Color(0x66FFFFFF), width: 2),
+              ),
+              child: const Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: SvgPicture.asset(
-                          'assets/icons/camera_hero.svg',
-                          width: 28,
-                          height: 28,
-                        ),
-                      ),
-                      Container(
-                        height: 30,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryPressed,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: const Text(
-                          '여러 알도 한 번에',
-                          style: TextStyle(
-                            fontFamily: _family,
-                            fontSize: 14,
-                            height: 20 / 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.onBrand,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        '알약 촬영하기',
-                        style: TextStyle(
-                          fontFamily: _family,
-                          fontSize: 30,
-                          height: 38 / 30,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.onBrand,
-                        ),
-                      ),
-                      Text(
-                        '처방 없이도 촬영하고 식별할 수 있어요',
-                        style: TextStyle(
-                          fontFamily: _family,
-                          fontSize: 16,
-                          height: 24 / 16,
-                          fontWeight: FontWeight.w400,
-                          color: AppColors.onBrand,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                spacing: 24,
+                children: [_CaptureHeader(), _CaptureLabel()],
               ),
             ),
           ),
@@ -143,6 +84,125 @@ class HomeHeroCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CaptureHeader extends StatelessWidget {
+  const _CaptureHeader();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _GlassTile(
+        size: 54,
+        radius: 18,
+        child: SvgPicture.asset(
+          'assets/icons/camera_hero.svg',
+          width: 36,
+          height: 36,
+          excludeFromSemantics: true,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Align(
+          alignment: Alignment.topRight,
+          child: Container(
+            margin: const EdgeInsets.only(top: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0x22FFFFFF),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: const Text(
+              '여러 알도 한 번에',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: _family,
+                fontSize: 14,
+                height: 20 / 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.onBrand,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _CaptureLabel extends StatelessWidget {
+  const _CaptureLabel();
+
+  @override
+  Widget build(BuildContext context) => const Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Text(
+              '알약 촬영하기',
+              style: TextStyle(
+                fontFamily: _family,
+                fontSize: 30,
+                height: 38 / 30,
+                fontWeight: FontWeight.w700,
+                color: AppColors.onBrand,
+              ),
+            ),
+            Text(
+              '처방 없이도 촬영하고 식별해요',
+              style: TextStyle(
+                fontFamily: _family,
+                fontSize: 16,
+                height: 24 / 16,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFFE2E9FF),
+              ),
+            ),
+          ],
+        ),
+      ),
+      SizedBox(width: 8),
+      _GlassTile(
+        size: 54,
+        radius: 27,
+        child: Icon(
+          Icons.arrow_forward_rounded,
+          size: 32,
+          color: AppColors.onBrand,
+        ),
+      ),
+    ],
+  );
+}
+
+class _GlassTile extends StatelessWidget {
+  const _GlassTile({
+    required this.size,
+    required this.radius,
+    required this.child,
+  });
+  final double size;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: const Color(0x29FFFFFF),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: const Color(0x4DFFFFFF), width: 1.5),
+    ),
+    child: child,
+  );
 }
 
 /// 섹션 제목. [onTap]이 있으면 오른쪽 화살표가 붙고 누르면 전체 보기로 간다.
@@ -207,14 +267,14 @@ class _CoverCard extends StatelessWidget {
   const _CoverCard({
     required this.cover,
     required this.title,
-    required this.caption,
+    this.caption,
     required this.onTap,
     this.coverColor = AppColors.brandSurface,
   });
 
   final Widget cover;
   final String title;
-  final String caption;
+  final String? caption;
   final VoidCallback onTap;
   final Color coverColor;
 
@@ -242,7 +302,8 @@ class _CoverCard extends StatelessWidget {
                 child: cover,
               ),
               Text(title, style: _cardTitleStyle),
-              Text(caption, style: _cardCaptionStyle),
+              if (caption case final text?)
+                Text(text, style: _cardCaptionStyle),
             ],
           ),
         ),
@@ -288,41 +349,54 @@ class HomePrescriptionCard extends StatelessWidget {
       title: _title,
       caption: _caption,
       onTap: onTap,
-      cover: Stack(
-        children: [
-          Positioned(
-            left: 14,
-            top: 14,
-            child: Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.bgSurface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: SvgPicture.asset(
-                'assets/icons/clipboard.svg',
-                width: 22,
-                height: 22,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 14,
-            top: 106,
-            child: Text(
-              '약 ${prescription.drugCount}개',
-              style: _sectionTitleStyle,
-            ),
-          ),
-        ],
+      cover: _DrugCountCover(
+        icon: 'assets/icons/clipboard.svg',
+        count: prescription.drugCount,
       ),
     );
   }
 }
 
-/// 처방 카드 줄 끝의 「처방 추가하기」 카드.
+class _DrugCountCover extends StatelessWidget {
+  const _DrugCountCover({required this.icon, required this.count});
+
+  final String icon;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: SvgPicture.asset(
+            icon,
+            width: 22,
+            height: 22,
+            excludeFromSemantics: true,
+          ),
+        ),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('약 ${count}개', style: _sectionTitleStyle),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// 등록 내역 맨 앞의 「약 추가하기」 카드.
 class HomeAddPrescriptionCard extends StatelessWidget {
   const HomeAddPrescriptionCard({super.key, required this.onTap});
 
@@ -331,28 +405,23 @@ class HomeAddPrescriptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _CoverCard(
-      title: '처방 추가하기',
+      title: '약 추가하기',
       caption: '촬영, 검색, 간편인증',
       onTap: onTap,
-      coverColor: _addCoverColor,
-      cover: Center(
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SvgPicture.asset('assets/icons/plus_bg.svg', width: 52, height: 52),
-            const ExcludeSemantics(
-              child: Text(
-                '+',
-                style: TextStyle(
-                  fontFamily: _family,
-                  fontSize: 32,
-                  height: 40 / 32,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
-          ],
+      coverColor: Color.lerp(
+        AppColors.brandSurface,
+        AppColors.primaryTint,
+        0.35,
+      )!,
+      cover: DashedBorder(
+        radius: AppRadius.lg,
+        color: AppColors.primary.withValues(alpha: 0.5),
+        child: const Center(
+          child: CircleAvatar(
+            radius: 26,
+            backgroundColor: AppColors.bgSurface,
+            child: Icon(Icons.add_rounded, size: 32, color: AppColors.primary),
+          ),
         ),
       ),
     );
@@ -410,7 +479,7 @@ class HomeRegisterPrescriptionCard extends StatelessWidget {
                       spacing: 2,
                       children: [
                         Text(
-                          '처방 등록하기',
+                          '약 등록하기',
                           style: TextStyle(
                             fontFamily: _family,
                             fontSize: 18,
@@ -420,7 +489,7 @@ class HomeRegisterPrescriptionCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '촬영, 검색, 간편인증으로 등록할 수 있어요',
+                          '촬영·검색·간편인증으로 등록해요',
                           style: TextStyle(
                             fontFamily: _family,
                             fontSize: 15,
@@ -447,8 +516,7 @@ class HomeRegisterPrescriptionCard extends StatelessWidget {
   }
 }
 
-/// 최근 확인 기록 카드(1-d). 표지는 저장한 약의 낱알 사진 2x2(12/5 지호).
-/// 사진은 복용 기록 목록(#103)의 약 정보 imageUrl이라 따로 부르지 않는다.
+/// 최근 촬영 내역 카드. 날짜와 시각은 제목을 바꾼 뒤에도 표시한다.
 class HomeCheckRecordCard extends StatelessWidget {
   const HomeCheckRecordCard({
     super.key,
@@ -459,128 +527,16 @@ class HomeCheckRecordCard extends StatelessWidget {
   final MedicationRecord record;
   final VoidCallback onTap;
 
-  /// 바꾼 제목이 있으면 그것, 없으면 확인 시각 두 줄.
-  String get _title {
-    if (record.title case final title?) return title;
-    final at = record.takenAt;
-    return '${at.year}년 ${at.month}월 ${at.day}일\n${at.hour}시 ${at.minute}분';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final date = formatTakenAt(record.takenAt, separator: '\n');
     return _CoverCard(
-      title: _title,
-      caption: '확인한 약 ${record.drugs.length}개',
+      title: record.title ?? date,
+      caption: record.title == null ? null : date,
       onTap: onTap,
-      cover: ExcludeSemantics(
-        child: RecordPhotoCover(
-          imageUrls: [for (final drug in record.drugs) drug.drug?.imageUrl],
-        ),
-      ),
-    );
-  }
-}
-
-/// 기록 표지. 1개면 한 장 가득, 2개면 좌우 반씩, 3개 이상이면 2x2.
-/// 5개 이상이면 넷째 칸에 「+N」(사진 3장 뒤 남은 수).
-class RecordPhotoCover extends StatelessWidget {
-  const RecordPhotoCover({super.key, required this.imageUrls});
-
-  /// 약마다 사진 주소. 사진이 없는 약은 null.
-  final List<String?> imageUrls;
-
-  static const _gap = 4.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final urls = imageUrls;
-    if (urls.isEmpty) return const SizedBox.expand();
-    if (urls.length == 1) return _CoverPhoto(url: urls.first);
-    if (urls.length == 2) {
-      return Row(
-        spacing: _gap,
-        children: [
-          for (final url in urls) Expanded(child: _CoverPhoto(url: url)),
-        ],
-      );
-    }
-    final overflow = urls.length - 3;
-    final cells = <Widget>[
-      for (final url in urls.take(3)) _CoverPhoto(url: url),
-      if (urls.length == 4)
-        _CoverPhoto(url: urls[3])
-      else if (overflow > 1)
-        _MoreCell(count: overflow)
-      else
-        const SizedBox.expand(),
-    ];
-    return Column(
-      spacing: _gap,
-      children: [
-        for (var row = 0; row < 2; row++)
-          Expanded(
-            child: Row(
-              spacing: _gap,
-              children: [
-                for (var col = 0; col < 2; col++)
-                  Expanded(child: cells[row * 2 + col]),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _CoverPhoto extends StatelessWidget {
-  const _CoverPhoto({required this.url});
-
-  final String? url;
-
-  @override
-  Widget build(BuildContext context) {
-    const placeholder = ColoredBox(
-      color: AppColors.brandSurface,
-      child: Center(
-        child: Icon(Icons.medication_outlined, color: AppColors.iconMuted),
-      ),
-    );
-    final url = this.url;
-    if (url == null) return placeholder;
-    // 낱알 사진은 앞뒷면이 나란한 가로 사진이라 잘라 내지 않고 칸 안에 다 보이게 둔다.
-    // 칸에 꽉 차게(cover) 자르면 한쪽 면만 남는다. 각인이 있는 면이 잘려 나가면 무슨 약인지 못 알아본다.
-    return ColoredBox(
-      color: AppColors.brandSurface,
-      child: Image.network(
-        url,
-        fit: BoxFit.contain,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (context, error, stack) => placeholder,
-      ),
-    );
-  }
-}
-
-class _MoreCell extends StatelessWidget {
-  const _MoreCell({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.primaryTint,
-      child: Center(
-        child: Text(
-          '+$count',
-          style: const TextStyle(
-            fontFamily: _family,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
-          ),
-        ),
+      cover: _DrugCountCover(
+        icon: 'assets/icons/pill.svg',
+        count: record.drugs.length,
       ),
     );
   }
