@@ -765,6 +765,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(EasyAuthFailedPage), findsOneWidget);
+    // 시간 만료, 정보 불일치, 네트워크 세 가지를 모두 알린다(12/16 지호).
+    expect(find.textContaining('인증 시간이 만료'), findsOneWidget);
+    expect(find.textContaining('입력한 정보가 맞지 않을'), findsOneWidget);
+    expect(find.textContaining('네트워크 연결도 확인'), findsOneWidget);
     await _tap(tester, find.text('나중에 하기'));
     await tester.pumpAndSettle();
     expect(find.byType(MyPage), findsOneWidget);

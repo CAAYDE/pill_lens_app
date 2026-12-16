@@ -29,7 +29,10 @@ class EasyAuthFailedPage extends ConsumerWidget {
     return EasyAuthLayout(
       headerTitle: '간편인증',
       title: '간편인증을\n완료하지 못했어요',
-      description: '인증 시간이 만료되었거나 입력한 정보가 맞지 않을 수 있어요.',
+      // 인증 요청을 보낼 때 네트워크가 끊겨 있어도 이 화면으로 온다(12/16 지호, M20 확인).
+      description:
+          '인증 시간이 만료되었거나 입력한 정보가 맞지 않을 수 있어요.\n'
+          '네트워크 연결도 확인해 주세요.',
       children: [
         Container(
           padding: const EdgeInsets.all(AppSpacing.s16),
