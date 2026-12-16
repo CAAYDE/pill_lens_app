@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../data/api_catalog_repository.dart';
+import '../data/api_combination_repository.dart';
 import '../domain/catalog_models.dart';
 import '../domain/catalog_repository.dart';
+import '../domain/combination_repository.dart';
 
 final catalogRepositoryProvider = Provider<CatalogRepository>(
   (ref) => ApiCatalogRepository(ref.watch(apiClientProvider)),
@@ -21,3 +23,8 @@ final catalogSearchProvider = FutureProvider.autoDispose
       (ref, name) => ref.watch(catalogRepositoryProvider).search(name),
       retry: (retryCount, error) => null,
     );
+
+/// 병용금기 대조. 같이 찍힌 약 확인(capture/same_shot_check.dart)이 쓴다.
+final combinationRepositoryProvider = Provider<CombinationRepository>(
+  (ref) => ApiCombinationRepository(ref.watch(apiClientProvider)),
+);

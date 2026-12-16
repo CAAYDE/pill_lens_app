@@ -13,9 +13,12 @@ import 'catalog_providers.dart';
 import 'dur_section.dart';
 
 class DrugInfoPage extends ConsumerWidget {
-  const DrugInfoPage({super.key, required this.itemSeq});
+  const DrugInfoPage({super.key, required this.itemSeq, this.footer});
 
   final String itemSeq;
+
+  /// 맨 아래에 덧붙일 묶음. 촬영 결과에서 들어오면 「같이 찍힌 약 확인」.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,6 +42,10 @@ class DrugInfoPage extends ConsumerWidget {
               DrugFacts(drug: value),
               const Divider(height: 1, color: AppColors.lineDefault),
               DurSection(drug: value),
+              if (footer case final footer?) ...[
+                const Divider(height: 1, color: AppColors.lineDefault),
+                footer,
+              ],
             ],
           ),
         ),

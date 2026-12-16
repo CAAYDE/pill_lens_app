@@ -18,6 +18,7 @@ import 'package:pilllens/features/capture/presentation/identifying_page.dart';
 import 'package:pilllens/features/capture/presentation/save_record.dart';
 import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
+import 'package:pilllens/features/catalog/domain/combination_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
 import 'package:pilllens/features/prescription/presentation/prescription_providers.dart';
 import 'package:pilllens/features/records/domain/medication_record.dart';
@@ -82,6 +83,25 @@ class _Catalog implements CatalogRepository {
       const [];
 }
 
+/// 같이 찍힌 약 확인. [pairs]를 돌려주고 보낸 코드를 남긴다.
+class _Combination implements CombinationRepository {
+  _Combination([this.pairs = const []]);
+
+  List<(String, String)> pairs;
+  Object? error;
+  final sent = <List<String>>[];
+
+  @override
+  Future<List<(String, String)>> checkTogether(List<String> itemSeqs) async {
+    sent.add(itemSeqs);
+    if (error case final error?) throw error;
+    return [
+      for (final (a, b) in pairs)
+        if (itemSeqs.contains(a) && itemSeqs.contains(b)) (a, b),
+    ];
+  }
+}
+
 CandidateDrug _drug(String seq, String name) =>
     CandidateDrug(itemSeq: seq, name: name, printFront: 'AB');
 
@@ -123,6 +143,7 @@ Future<ProviderContainer> _pumpApp(
   _FakeIdentify identify, {
   MemoryPrescriptionRepository? prescriptions,
   MemoryMedicationRecordRepository? records,
+  _Combination? combination,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -137,6 +158,9 @@ Future<ProviderContainer> _pumpApp(
       socialSignInClientProvider.overrideWithValue(FakeSocialClient()),
       authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
       catalogRepositoryProvider.overrideWithValue(_Catalog()),
+      combinationRepositoryProvider.overrideWithValue(
+        combination ?? _Combination(),
+      ),
       photoNormalizerProvider.overrideWithValue(_FakeNormalizer()),
       identifyRepositoryProvider.overrideWithValue(identify),
       availableCamerasProvider.overrideWithValue(() async => []),
@@ -283,6 +307,122 @@ void main() {
     await _tap(tester, find.text('후보 3개 모두 남겨 두기'));
     expect(find.text('비슷한 약 3개'), findsOneWidget);
     expect(container.read(captureSessionProvider).choices, isEmpty);
+  });
+
+  group('같이 찍힌 약 확인 (#95)', () {
+    testWidgets('모르는 약은 빼고 보내고, 걸린 약을 약 상세에 보인다', (tester) async {
+      final combination = _Combination([('1', '22')]);
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        combination: combination,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('4개 확인하기'));
+
+      // 확정 약 하나와 고르지 않은 후보 셋. 모르는 약 둘은 넣지 않는다(안전 규칙 1, 3).
+      expect(combination.sent, [
+        ['1', '21', '22', '23'],
+      ]);
+      // 결과 카드에는 「병용금기」 태그만 붙인다(12/14). 걸린 1번과 2번(후보) 카드 두 장.
+      expect(find.text('병용금기'), findsNWidgets(2));
+      expect(find.bySemanticsLabel(RegExp('같이 찍힌 약과 병용금기')), findsNWidgets(2));
+
+      await _tap(tester, find.text('타이레놀정500밀리그람'));
+      expect(find.text('같이 찍힌 약 확인'), findsOneWidget);
+      expect(find.text('2번 알약 후보 후보약나정'), findsOneWidget);
+      expect(find.text('이 약과 병용금기로 등록된 약이 같이 찍혀 있어요.'), findsOneWidget);
+      expect(find.text('모르는 약 2개는 확인에서 빠졌어요.'), findsOneWidget);
+      expect(find.textContaining('안전'), findsNothing);
+    });
+
+    testWidgets('후보마다 따로 보이고, 걸린 것이 없어도 「안전」이라 하지 않는다', (tester) async {
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        combination: _Combination([('1', '22')]),
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('4개 확인하기'));
+      await _tap(tester, find.text('비슷한 약 3개'));
+
+      await _tap(tester, find.text('후보약가정'));
+      expect(find.text('같이 찍힌 약 중에 이 약과 병용금기로 등록된 조합은 없어요.'), findsOneWidget);
+      expect(find.text('병용금기 자료에 성분이 없는 약은 확인되지 않아요.'), findsOneWidget);
+      await _tap(tester, find.byTooltip('뒤로 가기'));
+
+      await _tap(tester, find.text('후보약나정'));
+      expect(find.text('1번 타이레놀정500밀리그람'), findsOneWidget);
+      expect(find.text('이 후보와 병용금기로 등록된 약이 같이 찍혀 있어요.'), findsOneWidget);
+    });
+
+    testWidgets('후보를 고르면 고른 약으로만 다시 확인한다', (tester) async {
+      final combination = _Combination([('1', '22')]);
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        combination: combination,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('4개 확인하기'));
+      await _tap(tester, find.text('비슷한 약 3개'));
+      await _tap(tester, find.text('약봉투 보고 고르기'));
+      await _tap(tester, find.text('후보약가정'));
+      await _tap(tester, find.text('이 약으로 정하기'));
+
+      expect(combination.sent.last, ['1', '21']);
+      // 걸리지 않는 후보를 골랐으니 태그도 사라진다.
+      expect(find.text('병용금기'), findsNothing);
+      await _tap(tester, find.text('타이레놀정500밀리그람'));
+      expect(find.text('같이 찍힌 약 중에 이 약과 병용금기로 등록된 조합은 없어요.'), findsOneWidget);
+    });
+
+    testWidgets('확인에 실패하면 없다고 하지 않고 다시 시도할 수 있다', (tester) async {
+      final combination = _Combination([('1', '22')])
+        ..error = apiError(ApiErrorCode.commonInternalError);
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([_fourPills]),
+        combination: combination,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('4개 확인하기'));
+      await _tap(tester, find.text('타이레놀정500밀리그람'));
+
+      expect(find.text('같이 찍힌 약 확인을 하지 못했어요.'), findsOneWidget);
+      expect(find.textContaining('조합은 없어요'), findsNothing);
+
+      combination.error = null;
+      await _tap(tester, find.text('다시 시도'));
+      expect(find.text('2번 알약 후보 후보약나정'), findsOneWidget);
+    });
+
+    testWidgets('같이 찍힌 다른 약이 모두 모르는 약이면 부르지 않는다', (tester) async {
+      final combination = _Combination();
+      final container = await _pumpApp(
+        tester,
+        _FakeIdentify([
+          IdentifyResult(
+            imageWidth: 2000,
+            imageHeight: 1500,
+            pills: [
+              _pill(0, IdentifyVerdict.identified, [
+                _drug('1', '타이레놀정500밀리그람'),
+              ]),
+              _pill(1, IdentifyVerdict.retake),
+            ],
+          ),
+        ]),
+        combination: combination,
+      );
+      await _afterShot(tester, container);
+      await _tap(tester, find.text('2개 확인하기'));
+      await _tap(tester, find.text('타이레놀정500밀리그람'));
+
+      expect(combination.sent, isEmpty);
+      expect(find.text('같이 찍힌 약 중에 이 약과 견줘 볼 약이 없어요.'), findsOneWidget);
+      expect(find.text('모르는 약 1개는 확인에서 빠졌어요.'), findsOneWidget);
+    });
   });
 
   testWidgets('서버가 실패하면 결과 없이 알리고, 같은 사진으로 다시 시도한다', (tester) async {
