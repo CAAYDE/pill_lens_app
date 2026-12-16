@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pilllens/app/theme/app_colors.dart';
 import 'package:pilllens/core/widgets/app_bottom_nav.dart';
 
 Future<void> _pump(WidgetTester tester, double scale) async {
@@ -32,12 +31,7 @@ void main() {
       ),
     );
 
-    final pill = find.byWidgetPredicate(
-      (widget) =>
-          widget is DecoratedBox &&
-          widget.decoration is BoxDecoration &&
-          (widget.decoration as BoxDecoration).color == AppColors.primaryTint,
-    );
+    final pill = find.byKey(const ValueKey('selected-tab-pill'));
     final initial = tester.getRect(pill);
     await tester.pump(const Duration(milliseconds: 50));
     final moving = tester.getRect(pill);

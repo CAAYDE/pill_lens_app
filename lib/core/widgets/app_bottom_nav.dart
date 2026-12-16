@@ -2,17 +2,17 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
+import 'spring_tab_builder.dart';
 
 enum AppTab { home, capture, history }
 
 /// Figma 「떠 있는 탭 바」(T1 캡슐). 홈, 가운데 촬영, 확인 기록 세 칸.
 /// Scaffold의 bottomNavigationBar에 넣고 extendBody를 켜서 내용 위에 띄운다.
-class AppBottomNav extends StatefulWidget {
+class AppBottomNav extends StatelessWidget {
   const AppBottomNav({
     super.key,
     required this.current,
@@ -61,67 +61,7 @@ class AppBottomNav extends StatefulWidget {
   static double _bottomMargin(BuildContext context) =>
       math.max(_bottomGap, MediaQuery.viewPaddingOf(context).bottom + 8);
 
-  @override
-  State<AppBottomNav> createState() => _AppBottomNavState();
-}
-
-class _AppBottomNavState extends State<AppBottomNav>
-    with TickerProviderStateMixin {
-  late final _leftEdge = AnimationController.unbounded(
-    vsync: this,
-    value: _position(widget.previousTab ?? widget.current),
-  );
-  late final _rightEdge = AnimationController.unbounded(
-    vsync: this,
-    value: _position(widget.previousTab ?? widget.current),
-  );
-
   static double _position(AppTab tab) => tab.index / (AppTab.values.length - 1);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (widget.previousTab != null || MediaQuery.disableAnimationsOf(context)) {
-      _movePill();
-    }
-  }
-
-  @override
-  void didUpdateWidget(AppBottomNav oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.current != widget.current) _movePill();
-  }
-
-  void _movePill() {
-    final target = _position(widget.current);
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _leftEdge.value = target;
-      _rightEdge.value = target;
-      return;
-    }
-
-    // Tab Pill by DesignBookmark: the leading edge pulls the trailing edge.
-    const leading = SpringDescription(mass: 1, stiffness: 620, damping: 40);
-    const trailing = SpringDescription(mass: 1, stiffness: 170, damping: 19);
-    final movingRight = target > (_leftEdge.value + _rightEdge.value) / 2;
-
-    void move(AnimationController edge, SpringDescription spring) {
-      if (edge.value == target && !edge.isAnimating) return;
-      edge.animateWith(
-        SpringSimulation(spring, edge.value, target, edge.velocity),
-      );
-    }
-
-    move(_leftEdge, movingRight ? trailing : leading);
-    move(_rightEdge, movingRight ? leading : trailing);
-  }
-
-  @override
-  void dispose() {
-    _leftEdge.dispose();
-    _rightEdge.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +94,10 @@ class _AppBottomNavState extends State<AppBottomNav>
               height: barHeight,
               padding: const EdgeInsets.symmetric(horizontal: 6),
               color: AppColors.bgSurface.withValues(alpha: 0.9),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(barHeight / 2),
+                border: Border.all(color: const Color(0xCCFFFFFF), width: 1.5),
+              ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final barWidth = constraints.maxWidth;
@@ -165,21 +109,26 @@ class _AppBottomNavState extends State<AppBottomNav>
                   return Stack(
                     alignment: Alignment.center,
                     children: [
-                      AnimatedBuilder(
-                        animation: Listenable.merge([_leftEdge, _rightEdge]),
-                        builder: (context, _) {
-                          final left = _leftEdge.value.clamp(0.0, 1.0) * travel;
-                          final right =
-                              _rightEdge.value.clamp(0.0, 1.0) * travel +
-                              tabWidth;
+                      SpringTabBuilder(
+                        position: _position(current),
+                        initialPosition: previousTab == null
+                            ? null
+                            : _position(previousTab!),
+                        builder: (start, end) {
+                          final left = start * travel;
+                          final right = end * travel + tabWidth;
                           return Positioned(
                             left: left,
                             width: math.max(0.0, right - left),
                             height: itemHeight,
                             child: IgnorePointer(
                               child: DecoratedBox(
+                                key: const ValueKey('selected-tab-pill'),
                                 decoration: BoxDecoration(
                                   color: AppColors.primaryTint,
+                                  border: Border.all(
+                                    color: const Color(0xB3FFFFFF),
+                                  ),
                                   borderRadius: BorderRadius.circular(
                                     itemHeight / 2,
                                   ),
@@ -197,8 +146,8 @@ class _AppBottomNavState extends State<AppBottomNav>
                             asset: 'assets/icons/tab_home.svg',
                             height: itemHeight,
                             textScaler: labelScaler,
-                            selected: widget.current == AppTab.home,
-                            onTap: () => widget.onTap(AppTab.home),
+                            selected: current == AppTab.home,
+                            onTap: () => onTap(AppTab.home),
                           ),
                           _TabItem(
                             label: '촬영',
@@ -206,15 +155,15 @@ class _AppBottomNavState extends State<AppBottomNav>
                             height: itemHeight,
                             textScaler: labelScaler,
                             emphasized: true,
-                            onTap: () => widget.onTap(AppTab.capture),
+                            onTap: () => onTap(AppTab.capture),
                           ),
                           _TabItem(
                             label: '확인 기록',
                             asset: 'assets/icons/tab_history.svg',
                             height: itemHeight,
                             textScaler: labelScaler,
-                            selected: widget.current == AppTab.history,
-                            onTap: () => widget.onTap(AppTab.history),
+                            selected: current == AppTab.history,
+                            onTap: () => onTap(AppTab.history),
                           ),
                         ],
                       ),
@@ -288,8 +237,12 @@ class _TabItem extends StatelessWidget {
                       width: cameraCircle,
                       height: cameraCircle,
                       alignment: Alignment.center,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: AppColors.primary,
+                        border: Border.all(
+                          color: const Color(0x66FFFFFF),
+                          width: 1.5,
+                        ),
                         shape: BoxShape.circle,
                       ),
                       child: SvgPicture.asset(asset, width: 20, height: 20),

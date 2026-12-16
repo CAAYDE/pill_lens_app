@@ -2,13 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilllens/app/app.dart';
 import 'package:pilllens/app/providers.dart';
+import 'package:pilllens/app/theme/app_text_styles.dart';
 import 'package:pilllens/core/network/api_error.dart';
 import 'package:pilllens/core/storage/app_prefs.dart';
+import 'package:pilllens/core/widgets/profile_avatar.dart';
 import 'package:pilllens/features/auth/domain/auth_models.dart';
 import 'package:pilllens/features/auth/presentation/password/password_email_page.dart';
 import 'package:pilllens/features/auth/presentation/password/password_new_page.dart';
@@ -109,6 +112,38 @@ Future<void> _fill(WidgetTester tester, String label, String text) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final font = FontLoader(AppTextStyles.fontFamily)
+      ..addFont(rootBundle.load('assets/fonts/IBMPlexSansKR-Regular.ttf'));
+    await font.load();
+  });
+
+  testWidgets('작은 화면에서도 글자 크기를 즉시 조절하고 저장 및 초기화한다', (tester) async {
+    await _openMyPage(tester, size: const Size(360, 640));
+    final slider = find.byType(Slider);
+    await tester.ensureVisible(slider);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(slider);
+    await tester.dragFrom(
+      rect.centerLeft + const Offset(24, 0),
+      Offset(rect.width, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('150%'), findsOneWidget);
+    expect(MediaQuery.textScalerOf(tester.element(slider)).scale(20), 30);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('textPercent'), 150);
+    final next = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(next.dispose);
+    expect(next.read(textPercentProvider), 150);
+    await _tap(tester, '기본값');
+    expect(find.text('100%'), findsOneWidget);
+    expect(prefs.getInt('textPercent'), 100);
+  });
+
   for (final method in LoginMethod.values) {
     testWidgets('마이페이지와 프로필 수정에 ${method.name} 로그인 아이콘을 표시한다', (tester) async {
       await _openMyPage(tester, method: method);
@@ -134,8 +169,16 @@ void main() {
       await _openMyPage(tester, size: size);
 
       expect(find.text('김하늘'), findsOneWidget);
-      expect(find.text('로그인 수단'), findsOneWidget);
+      expect(find.text('이름은 언제든 바꿀 수 있어요.'), findsNothing);
+      expect(find.text('프로필 수정에서 이름 변경'), findsNothing);
+      expect(find.text('로그인 수단'), findsNothing);
       expect(find.text('이메일'), findsOneWidget);
+      final avatar = tester.getRect(find.byType(ProfileAvatar));
+      final name = tester.getRect(find.text('김하늘'));
+      final method = tester.getRect(find.byType(LoginMethodRow));
+      expect(method.left, name.left);
+      expect(method.top, greaterThan(name.bottom));
+      expect(method.bottom, lessThanOrEqualTo(avatar.bottom));
       for (final menu in ['프로필 수정', '처방 추가', '로그아웃']) {
         expect(find.text(menu), findsOneWidget);
       }

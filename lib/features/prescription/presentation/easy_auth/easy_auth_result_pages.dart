@@ -29,7 +29,10 @@ class EasyAuthFailedPage extends ConsumerWidget {
     return EasyAuthLayout(
       headerTitle: '간편인증',
       title: '간편인증을\n완료하지 못했어요',
-      description: '인증 시간이 만료되었거나 입력한 정보가 맞지 않을 수 있어요.',
+      // 인증 요청을 보낼 때 네트워크가 끊겨 있어도 이 화면으로 온다(12/16 지호, M20 확인).
+      description:
+          '인증 시간이 만료되었거나 입력한 정보가 맞지 않을 수 있어요.\n'
+          '네트워크 연결도 확인해 주세요.',
       children: [
         Container(
           padding: const EdgeInsets.all(AppSpacing.s16),
@@ -48,16 +51,17 @@ class EasyAuthFailedPage extends ConsumerWidget {
                 onPressed: () =>
                     context.pushReplacementNamed(Routes.easyAuthApp),
               ),
-              // TODO(05-B): 처방전 촬영(서우님 #18)이 머지되면 연결한다.
               AppButton(
                 label: '처방전 사진 찍기',
                 kind: AppButtonKind.secondary,
-                onPressed: () => showAppToast(context, '준비 중이에요'),
+                onPressed: () =>
+                    switchEasyAuthTo(context, ref, Routes.prescriptionPhoto),
               ),
               AppButton(
                 label: '약품명 직접 입력',
                 kind: AppButtonKind.secondary,
-                onPressed: () => switchEasyAuthToSearch(context, ref),
+                onPressed: () =>
+                    switchEasyAuthTo(context, ref, Routes.drugSearch),
               ),
               AppButton(
                 label: '나중에 하기',

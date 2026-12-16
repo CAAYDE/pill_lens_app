@@ -11,6 +11,10 @@ class AppPrefs {
 
   final SharedPreferences _prefs;
 
+  int get textPercent => _prefs.getInt('textPercent') ?? 100;
+
+  Future<void> setTextPercent(int value) => _prefs.setInt('textPercent', value);
+
   LoginMethod? get lastLoginMethod => _parse(_prefs.getString(_lastLoginKey));
 
   Future<void> setLastLoginMethod(LoginMethod method) =>

@@ -15,6 +15,7 @@ import 'package:pilllens/features/records/domain/medication_record.dart';
 import 'package:pilllens/features/records/presentation/record_detail_page.dart';
 import 'package:pilllens/features/records/presentation/record_period.dart';
 import 'package:pilllens/features/records/presentation/record_providers.dart';
+import 'package:pilllens/features/records/presentation/records_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fakes.dart';
@@ -65,12 +66,16 @@ String _dayHeader(DateTime at, DateTime now) => at.year == now.year
 /// 로그인된 채로 확인 기록 탭(2)에서 시작한다.
 Future<ProviderContainer> _pumpRecords(
   WidgetTester tester,
-  MemoryMedicationRecordRepository records,
-) async {
+  MemoryMedicationRecordRepository records, {
+  int textPercent = 100,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  SharedPreferences.setMockInitialValues({'lastLoginMethod': 'email'});
+  SharedPreferences.setMockInitialValues({
+    'lastLoginMethod': 'email',
+    'textPercent': textPercent,
+  });
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(
     overrides: [
@@ -106,9 +111,50 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 String _title(DateTime at) =>
-    '${at.year}년 ${at.month}월 ${at.day}일 ${at.hour}시 ${at.minute}분';
+    '${at.year}년 ${at.month}월 ${at.day}일 ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
 
 void main() {
+  test('기본 제목은 시와 분을 두 자리로 표시한다', () {
+    expect(formatTakenAt(DateTime(2026, 12, 16, 9, 5)), '2026년 12월 16일 09:05');
+  });
+
+  testWidgets('기록 목록만 스크롤되고 상단 선택 표시가 늘어났다가 새 탭에 맞춰진다', (tester) async {
+    final sample = _recordsAroundNow().first;
+    await _pumpRecords(
+      tester,
+      MemoryMedicationRecordRepository([
+        for (var i = 0; i < 12; i++)
+          MedicationRecord(
+            id: 'item$i',
+            takenAt: sample.takenAt.subtract(Duration(minutes: i)),
+            drugs: sample.drugs,
+          ),
+      ]),
+    );
+    final pill = find.byKey(const ValueKey('records-tab-pill'));
+    final initial = tester.getRect(pill);
+    final list = find.byKey(const PageStorageKey(RecordsTab.photo));
+    final period = find.text('최근 1개월');
+    final before = tester.getTopLeft(period).dy;
+    await tester.drag(list, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    final after = tester.getTopLeft(period).dy;
+    expect(after, lessThan(before));
+    expect(tester.getRect(pill), initial);
+    await tester.tap(find.text('등록 내역'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.getRect(pill).width, greaterThan(initial.width));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(pill).dx,
+      closeTo(tester.getCenter(find.text('등록 내역')).dx, 0.1),
+    );
+    await tester.tap(find.text('촬영 기록'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(period).dy, closeTo(after, 1));
+  });
+
   testWidgets('처음에는 최근 1개월 기록만 날짜별로 약 목록만 보인다 (2)', (tester) async {
     final items = _recordsAroundNow();
     await _pumpRecords(tester, MemoryMedicationRecordRepository(items));
@@ -334,6 +380,19 @@ void main() {
     });
   });
 
+  testWidgets('저장된 150% 배율로 홈부터 촬영 기록 상세까지 접근한다', (tester) async {
+    await _pumpRecords(
+      tester,
+      MemoryMedicationRecordRepository(_recordsAroundNow()),
+      textPercent: 150,
+    );
+    await _tap(tester, find.text('상세보기'));
+    final name = find.text('[제품명 A]');
+    expect(MediaQuery.textScalerOf(tester.element(name)).scale(20), 30);
+    expect(tester.widget<Text>(name).maxLines, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   group('기록 상세 (2-2-c)', () {
     testWidgets('상세보기로 들어가 약 카드를 누르면 약 정보로 간다', (tester) async {
       final container = await _pumpRecords(
@@ -344,7 +403,7 @@ void main() {
       await _tap(tester, find.text('상세보기'));
       expect(find.byType(RecordDetailPage), findsOneWidget);
       expect(find.text('촬영 기록 상세'), findsOneWidget);
-      expect(find.text('확인한 약 3개를 저장했어요.'), findsOneWidget);
+      expect(find.textContaining('개를 저장했어요.'), findsNothing);
       expect(find.text('찾았어요 2'), findsNothing);
       // 확인 방법(찾았어요, 직접 고름) 태그는 상세에도 붙이지 않는다(12/5 지호).
       expect(find.text('찾았어요'), findsNothing);
@@ -441,14 +500,14 @@ void main() {
       );
     });
 
-    testWidgets('홈 최근 확인 기록 카드도 상세로 간다 (1-d)', (tester) async {
+    testWidgets('홈 최근 촬영 내역 카드도 상세로 간다 (1-d)', (tester) async {
       final container = await _pumpRecords(
         tester,
         MemoryMedicationRecordRepository(_recordsAroundNow()),
       );
       await _tap(tester, find.bySemanticsLabel('홈'));
 
-      await _tap(tester, find.text('확인한 약 1개').first);
+      await _tap(tester, find.text('약 1개').first);
       final router = container.read(routerProvider);
       expect(router.state.name, Routes.recordDetail);
       expect(router.state.pathParameters['id'], 'last');
