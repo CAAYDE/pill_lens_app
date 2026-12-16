@@ -56,22 +56,29 @@ class SocialLoggedIn extends SocialLoginResult {
 }
 
 class SocialSignupRequired extends SocialLoginResult {
-  const SocialSignupRequired({required this.signupToken, this.suggestedName});
+  const SocialSignupRequired({
+    required this.signupToken,
+    this.suggestedName,
+    this.profileImageUrl,
+  });
 
   /// 10분 동안 유효하다.
   final String signupToken;
   final String? suggestedName;
+  final String? profileImageUrl;
 }
 
 class Me {
   const Me({
     required this.id,
     required this.name,
+    this.profileImageUrl,
     this.loginMethods = const [],
   });
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
     id: json['id'] as int,
+    profileImageUrl: json['profileImageUrl'] as String?,
     // 이름 기능 전에 가입한 계정은 null로 온다.
     name: json['name'] as String? ?? '',
     loginMethods: [
@@ -81,6 +88,7 @@ class Me {
   );
 
   final int id;
+  final String? profileImageUrl;
   final String name;
 
   /// 계정 하나에 로그인 방법은 하나다. 모르는 값은 버린다.

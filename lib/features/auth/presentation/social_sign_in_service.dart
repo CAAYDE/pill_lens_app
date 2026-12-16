@@ -28,11 +28,13 @@ class SocialSignupArgs {
     required this.provider,
     required this.signupToken,
     this.suggestedName,
+    this.profileImageUrl,
   });
 
   final SocialProvider provider;
   final String signupToken;
   final String? suggestedName;
+  final String? profileImageUrl;
 }
 
 class SocialSignInService {
@@ -76,12 +78,17 @@ class SocialSignInService {
       case SocialLoggedIn(:final tokens):
         await _session.establish(tokens, provider.loginMethod);
         return const SocialSignInCompleted();
-      case SocialSignupRequired(:final signupToken, :final suggestedName):
+      case SocialSignupRequired(
+        :final signupToken,
+        :final suggestedName,
+        :final profileImageUrl,
+      ):
         return SocialSignInNeedsProfile(
           SocialSignupArgs(
             provider: provider,
             signupToken: signupToken,
             suggestedName: suggestedName,
+            profileImageUrl: profileImageUrl,
           ),
         );
     }

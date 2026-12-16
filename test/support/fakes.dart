@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:pilllens/core/network/api_error.dart';
 import 'package:pilllens/core/storage/app_prefs.dart';
 import 'package:pilllens/core/storage/token_storage.dart';
@@ -160,9 +162,30 @@ class FakeAuthRepository implements AuthRepository {
   Future<Me> fetchMe() async => me;
 
   @override
+  Future<void> uploadProfileImage(Uint8List jpeg) async =>
+      _setPhoto('https://example.org/profile.jpg');
+
+  @override
+  Future<void> deleteProfileImage() async => _setPhoto(null);
+
+  void _setPhoto(String? url) {
+    me = Me(
+      id: me.id,
+      name: me.name,
+      loginMethods: me.loginMethods,
+      profileImageUrl: url,
+    );
+  }
+
+  @override
   Future<void> updateName(String name) async {
     if (updateNameError != null) throw updateNameError!;
-    me = Me(id: me.id, name: name, loginMethods: me.loginMethods);
+    me = Me(
+      id: me.id,
+      name: name,
+      profileImageUrl: me.profileImageUrl,
+      loginMethods: me.loginMethods,
+    );
   }
 
   @override

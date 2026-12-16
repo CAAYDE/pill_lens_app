@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/token_storage.dart';
 import '../domain/auth_models.dart';
@@ -115,6 +119,7 @@ class ApiAuthRepository implements AuthRepository {
       final profile = json['profile'] as Map<String, dynamic>?;
       return SocialSignupRequired(
         signupToken: json['signupToken'] as String,
+        profileImageUrl: profile?['profileImageUrl'] as String?,
         suggestedName: profile?['name'] as String?,
       );
     },
@@ -142,6 +147,23 @@ class ApiAuthRepository implements AuthRepository {
   @override
   Future<Me> fetchMe() =>
       _client.get('/api/users/me', decode: (data) => Me.fromJson(_map(data)));
+
+  @override
+  Future<void> uploadProfileImage(Uint8List jpeg) => _client.put<void>(
+    '/api/users/me/profile-image',
+    body: FormData.fromMap({
+      'image': MultipartFile.fromBytes(
+        jpeg,
+        filename: 'profile.jpg',
+        contentType: DioMediaType('image', 'jpeg'),
+      ),
+    }),
+    decode: (_) {},
+  );
+
+  @override
+  Future<void> deleteProfileImage() =>
+      _client.delete<void>('/api/users/me/profile-image', decode: (_) {});
 
   @override
   Future<void> updateName(String name) => _client.patch<void>(
