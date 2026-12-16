@@ -1,5 +1,5 @@
 // 화면 2-2-c 촬영 기록 상세(1건)
-// 상세 API가 없어 목록(#103)에서 찾는다. 확인한 약만 있고 모르는 약 카드는 없다(서버에 저장하지 않음).
+// 기록은 목록(#103)에서 찾고 병용금기만 상세 API(#108)에서 읽는다. 확인한 약만 있고 모르는 약 카드는 없다(서버에 저장하지 않음).
 // 찾았어요, 직접 고름 태그는 화면이 지저분해서 뺐다(12/5 지호). 확인 방법은 서버(method)에 남아 있다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +15,7 @@ import '../domain/medication_record.dart';
 import 'photo_records_view.dart';
 import 'record_actions.dart';
 import 'record_providers.dart';
+import 'record_warnings.dart';
 
 class RecordDetailPage extends ConsumerWidget {
   const RecordDetailPage({super.key, required this.id});
@@ -107,8 +108,18 @@ class _BodyState extends State<_Body> {
                 ),
               ],
             ),
+          // 저장 안내 문구는 #40에서 뺐다. 병용금기 확인 상태(없음, 실패, 빠진 약 안내)는 늘 보인다.
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.s16),
+            decoration: BoxDecoration(
+              color: AppColors.bgSurface,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: AppColors.lineDefault),
+            ),
+            child: RecordWarningSummary(recordId: record.id),
+          ),
           for (final (index, drug) in record.drugs.indexed)
-            _DrugCard(number: index + 1, item: drug),
+            _DrugCard(recordId: record.id, number: index + 1, item: drug),
         ],
       ),
     );
@@ -116,8 +127,13 @@ class _BodyState extends State<_Body> {
 }
 
 class _DrugCard extends StatelessWidget {
-  const _DrugCard({required this.number, required this.item});
+  const _DrugCard({
+    required this.recordId,
+    required this.number,
+    required this.item,
+  });
 
+  final String recordId;
   final int number;
   final MedicationRecordDrug item;
 
@@ -179,7 +195,13 @@ class _DrugCard extends StatelessWidget {
                   Routes.drugInfo,
                   pathParameters: {'itemSeq': item.itemSeq},
                 ),
-          child: content,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              content,
+              RecordDrugWarnings(recordId: recordId, itemSeq: item.itemSeq),
+            ],
+          ),
         ),
       ),
     );
