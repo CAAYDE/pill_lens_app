@@ -17,7 +17,7 @@ class SocialProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasName = args.suggestedName?.trim().isNotEmpty ?? false;
     return ProfileSetupView(
-      description: '이름만 정하면 돼요.\n언제든 마이페이지에서 바꿀 수 있어요.',
+      description: '이름은 마이페이지에서 바꿀 수 있어요.',
       helper: hasName
           ? '${args.provider.label}에서 가져왔어요. 수정할 수 있어요.'
           : '알약렌즈에서 표시할 이름이에요',

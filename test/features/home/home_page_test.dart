@@ -16,7 +16,7 @@ import '../../support/fakes.dart';
 import '../../support/prescription_fakes.dart';
 import '../../support/record_fakes.dart';
 
-/// 처방 카드는 서버 처방 목록([prescriptions]), 최근 확인 기록은 복용 기록 목록([records]).
+/// 처방 카드는 서버 처방 목록([prescriptions]), 최근 촬영 내역은 복용 기록 목록([records]).
 Future<ProviderContainer> _pumpHome(
   WidgetTester tester, {
   List<Prescription> prescriptions = const [],
@@ -63,10 +63,10 @@ void main() {
         await _pumpHome(tester, size: size);
 
         expect(find.text('알약 촬영하기'), findsOneWidget);
-        expect(find.text('처방 내역'), findsOneWidget);
+        expect(find.text('등록 내역'), findsOneWidget);
         expect(find.byType(HomeRegisterPrescriptionCard), findsOneWidget);
         expect(find.byType(HomePrescriptionCard), findsNothing);
-        expect(find.text('최근 확인 기록'), findsNothing);
+        expect(find.text('최근 촬영 내역'), findsNothing);
       });
 
       testWidgets('1 간편인증 처방은 약국과 병원, 처방일을 보인다', (tester) async {
@@ -76,7 +76,7 @@ void main() {
           size: size,
         );
 
-        expect(find.text('처방 내역'), findsOneWidget);
+        expect(find.text('등록 내역'), findsOneWidget);
         expect(find.text('약 3개'), findsOneWidget);
         expect(find.text('희남약국\n헥토의원'), findsOneWidget);
         expect(find.text('2026.09.30 처방'), findsOneWidget);
@@ -84,21 +84,21 @@ void main() {
         expect(find.byType(HomeRegisterPrescriptionCard), findsNothing);
       });
 
-      testWidgets('1-c 촬영으로 등록하면 섹션 이름이 등록한 약이다', (tester) async {
+      testWidgets('1-c 촬영으로 등록해도 등록 내역으로 표시한다', (tester) async {
         await _pumpHome(
           tester,
           prescriptions: SamplePrescriptions.registered,
           size: size,
         );
 
-        expect(find.text('등록한 약'), findsOneWidget);
-        expect(find.text('처방 내역'), findsNothing);
+        expect(find.text('등록한 약'), findsNothing);
+        expect(find.text('등록 내역'), findsOneWidget);
         expect(find.text('처방전 촬영'), findsOneWidget);
         expect(find.text('10월 29일 등록'), findsOneWidget);
         expect(find.byType(HomeAddPrescriptionCard), findsOneWidget);
       });
 
-      testWidgets('1-d 기록이 있으면 최근 확인 기록이 처방 내역 위에 보인다', (tester) async {
+      testWidgets('1-d 기록이 있으면 최근 촬영 내역이 등록 내역 위에 보인다', (tester) async {
         await _pumpHome(
           tester,
           prescriptions: SamplePrescriptions.imported,
@@ -107,19 +107,26 @@ void main() {
         );
 
         expect(find.byType(HomeCheckRecordCard), findsNWidgets(3));
-        expect(find.text('2026년 12월 18일\n10시 59분'), findsOneWidget);
+        expect(find.text('2026년 12월 18일\n10:59'), findsOneWidget);
         // 기록에는 확인한 약만 있어 그 수만 보인다(#103).
-        expect(find.text('확인한 약 3개'), findsOneWidget);
-        expect(find.text('확인한 약 1개'), findsNWidgets(2));
+        final cards = find.byType(HomeCheckRecordCard);
+        expect(
+          find.descendant(of: cards, matching: find.text('약 3개')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: cards, matching: find.text('약 1개')),
+          findsNWidgets(2),
+        );
 
-        final records = tester.getTopLeft(find.text('최근 확인 기록'));
-        final prescriptions = tester.getTopLeft(find.text('처방 내역'));
+        final records = tester.getTopLeft(find.text('최근 촬영 내역'));
+        final prescriptions = tester.getTopLeft(find.text('등록 내역'));
         expect(records.dy, lessThan(prescriptions.dy));
       });
     });
   }
 
-  testWidgets('최근 확인 기록은 최신 5건까지만 보인다', (tester) async {
+  testWidgets('최근 촬영 내역은 최신 5건까지만 보인다', (tester) async {
     final many = [
       for (var day = 20; day > 12; day--)
         MedicationRecord(
@@ -138,10 +145,7 @@ void main() {
   });
 
   testWidgets('제목을 바꾼 기록은 그 제목으로 보인다', (tester) async {
-    await _pumpHome(
-      tester,
-      records: [SampleRecords.dec11.withTitle('아침 약')],
-    );
+    await _pumpHome(tester, records: [SampleRecords.dec11.withTitle('아침 약')]);
 
     expect(find.text('아침 약'), findsOneWidget);
   });
@@ -163,6 +167,11 @@ void main() {
     await _pumpHome(tester, repository: repository);
 
     expect(repository.fetchListCount, 1);
+    expect(find.text('약 추가하기'), findsOneWidget);
+    expect(
+      tester.getTopRight(find.byType(HomeAddPrescriptionCard)).dx,
+      lessThan(tester.getTopLeft(find.byType(HomePrescriptionCard).first).dx),
+    );
     final cards = tester
         .widgetList<HomePrescriptionCard>(find.byType(HomePrescriptionCard))
         .map((card) => card.prescription.id)

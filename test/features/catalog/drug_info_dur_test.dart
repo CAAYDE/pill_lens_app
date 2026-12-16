@@ -140,10 +140,10 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// 확인 기록 → 처방 내역 → 9월 30일 처방 상세 → 약 줄 하나(1-2-A).
+/// 확인 기록 → 등록 내역 → 9월 30일 처방 상세 → 약 줄 하나(1-2-A).
 Future<void> _openDrug(WidgetTester tester, String name) async {
   await _tap(tester, find.bySemanticsLabel('확인 기록'));
-  await _tap(tester, find.text('처방 내역'));
+  await _tap(tester, find.text('등록 내역'));
   await _tap(tester, find.text('자세히 보기').first);
   await _tap(tester, find.text(name));
 }
@@ -152,7 +152,7 @@ void main() {
   testWidgets('처방 카드에는 「···」 메뉴가 없다', (tester) async {
     await _pumpApp(tester);
     await _tap(tester, find.bySemanticsLabel('확인 기록'));
-    await _tap(tester, find.text('처방 내역'));
+    await _tap(tester, find.text('등록 내역'));
 
     expect(find.text('자세히 보기'), findsWidgets);
     expect(find.bySemanticsLabel('더 보기'), findsNothing);

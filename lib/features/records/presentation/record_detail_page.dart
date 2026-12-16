@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import '../../../app/main_tabs.dart';
 import '../../../app/router.dart';
 import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/app_text_styles.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../capture/presentation/widgets/pill_photo.dart';
@@ -108,24 +107,6 @@ class _BodyState extends State<_Body> {
                 ),
               ],
             ),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.s16),
-            decoration: BoxDecoration(
-              color: AppColors.bgSurface,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: AppColors.lineDefault),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.s4,
-              children: [
-                Text(
-                  '확인한 약 ${record.drugs.length}개를 저장했어요.',
-                  style: textTheme.titleMedium,
-                ),
-              ],
-            ),
-          ),
           for (final (index, drug) in record.drugs.indexed)
             _DrugCard(number: index + 1, item: drug),
         ],
@@ -166,12 +147,7 @@ class _DrugCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  drug?.name ?? '이름 없는 약',
-                  style: AppTextStyles.pillName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                Text(drug?.name ?? '이름 없는 약', style: textTheme.titleMedium),
                 if (subtitle != null)
                   Text(
                     subtitle,
