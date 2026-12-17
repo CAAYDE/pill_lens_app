@@ -250,9 +250,28 @@ class SameShotCheckSection extends ConsumerWidget {
 
 const combinationSource = '출처: 심평원 DUR 병용금기';
 
-/// 병용금기로 걸린 상대 약. 주황 테두리와 경고 아이콘, 「병용금기」 글자를 함께 쓴다(색만으로 구분하지 않음).
+/// 걸린 상대 약. 병용금기는 주황 테두리와 경고 아이콘, 「병용금기」 글자를 함께 쓴다(색만으로 구분하지 않음).
+/// 같은 성분([CombinationChip.sameIngredient])은 금기로 등록된 것이 아니라서 주황을 쓰지 않는다.
 class CombinationChip extends StatelessWidget {
-  const CombinationChip({super.key, required this.text, this.caption});
+  const CombinationChip({super.key, required this.text, this.caption})
+    : _label = '병용금기',
+      _icon = Icons.warning_amber_rounded,
+      _color = AppColors.caution,
+      _background = AppColors.cautionBg;
+
+  const CombinationChip.sameIngredient({
+    super.key,
+    required this.text,
+    this.caption,
+  }) : _label = '같은 성분',
+       _icon = Icons.info_outline,
+       _color = AppColors.primary,
+       _background = AppColors.brandSurface;
+
+  final String _label;
+  final IconData _icon;
+  final Color _color;
+  final Color _background;
 
   final String text;
 
@@ -268,28 +287,22 @@ class CombinationChip extends StatelessWidget {
         vertical: AppSpacing.s8,
       ),
       decoration: BoxDecoration(
-        color: AppColors.cautionBg,
-        border: Border.all(color: AppColors.caution),
+        color: _background,
+        border: Border.all(color: _color),
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpacing.s8,
         children: [
-          const Icon(
-            Icons.warning_amber_rounded,
-            size: 20,
-            color: AppColors.caution,
-          ),
+          Icon(_icon, size: 20, color: _color),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '병용금기',
-                  style: textTheme.labelMedium?.copyWith(
-                    color: AppColors.caution,
-                  ),
+                  _label,
+                  style: textTheme.labelMedium?.copyWith(color: _color),
                 ),
                 Text(
                   text,

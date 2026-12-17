@@ -417,25 +417,29 @@ void main() {
 
     testWidgets('병용금기 상대 약과 출처가 약 카드에 바로 보인다 (#108)', (tester) async {
       final records = MemoryMedicationRecordRepository(_recordsAroundNow())
-        ..warnings = {
-          SampleRecords.drugA.itemSeq: const [
-            CombinationWarning(
-              itemSeq: '1',
-              name: '[상대 약 1]',
-              source: WarningSource.sameRecord,
+        ..warnings = RecordWarnings(
+          byDrug: {
+            SampleRecords.drugA.itemSeq: const DrugWarnings(
+              combinations: [
+                RelatedDrug(
+                  itemSeq: '1',
+                  name: '[상대 약 1]',
+                  source: WarningSource.sameRecord,
+                ),
+                RelatedDrug(
+                  itemSeq: '2',
+                  name: '[상대 약 2]',
+                  source: WarningSource.prescription,
+                ),
+                RelatedDrug(
+                  itemSeq: '3',
+                  source: WarningSource.medicationRecord,
+                ),
+              ],
             ),
-            CombinationWarning(
-              itemSeq: '2',
-              name: '[상대 약 2]',
-              source: WarningSource.prescription,
-            ),
-            CombinationWarning(
-              itemSeq: '3',
-              source: WarningSource.medicationRecord,
-            ),
-          ],
-          SampleRecords.drugB.itemSeq: const [],
-        };
+            SampleRecords.drugB.itemSeq: const DrugWarnings(),
+          },
+        );
       await _pumpRecords(tester, records);
       await _tap(tester, find.text('상세보기'));
 
@@ -450,6 +454,67 @@ void main() {
       expect(find.textContaining('확인되지 않아요'), findsOneWidget);
     });
 
+    testWidgets('성분이 같은 약은 병용금기와 다른 칩으로 보인다 (#111)', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..warnings = RecordWarnings(
+          byDrug: {
+            SampleRecords.drugA.itemSeq: const DrugWarnings(
+              duplicates: [
+                RelatedDrug(
+                  itemSeq: '1',
+                  name: '[같은 성분 약]',
+                  source: WarningSource.prescription,
+                ),
+              ],
+            ),
+          },
+        );
+      await _pumpRecords(tester, records);
+      await _tap(tester, find.text('상세보기'));
+
+      expect(find.text('약 1개에 성분이 같은 다른 약이 있어요.'), findsOneWidget);
+      expect(find.text('병용금기로 등록된 조합은 없어요.'), findsOneWidget);
+      expect(find.text('같은 성분'), findsOneWidget);
+      expect(find.text('[같은 성분 약]'), findsOneWidget);
+      expect(find.text('처방 내역에 있는 약'), findsOneWidget);
+      expect(find.text('병용금기'), findsNothing);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+    });
+
+    testWidgets('기간을 몰라 대조 못 한 처방 약은 이름까지 보이고 「없어요」로 끝내지 않는다', (tester) async {
+      final records = MemoryMedicationRecordRepository(_recordsAroundNow())
+        ..warnings = RecordWarnings(
+          unchecked: [
+            UncheckedDrug(
+              itemSeq: '7',
+              name: '[기간 모르는 약]',
+              combinationWith: [
+                SampleRecords.drugA.itemSeq,
+                SampleRecords.drugB.itemSeq,
+              ],
+            ),
+            UncheckedDrug(
+              itemSeq: '8',
+              duplicateWith: [SampleRecords.drugD.itemSeq],
+            ),
+          ],
+        );
+      await _pumpRecords(tester, records);
+      await _tap(tester, find.text('상세보기'));
+
+      expect(find.text('복용 기간을 몰라 확인하지 못한 처방 약 2개'), findsOneWidget);
+      expect(find.text('[기간 모르는 약]'), findsOneWidget);
+      expect(find.text('병용금기로 등록된 이 기록의 약: [제품명 A], [제품명 B]'), findsOneWidget);
+      expect(find.text('이름 없는 약'), findsOneWidget);
+      expect(find.text('성분이 같은 이 기록의 약: [제품명 D]'), findsOneWidget);
+      expect(find.text('확인한 약 중에는 병용금기로 등록된 조합이 없어요.'), findsOneWidget);
+      expect(find.text('병용금기로 등록된 조합은 없어요.'), findsNothing);
+      expect(find.text('성분이 같은 다른 약은 없어요.'), findsNothing);
+      // 겹치는지 모르므로 약 카드에 걸린 것처럼 칩을 붙이지 않는다.
+      expect(find.text('병용금기'), findsNothing);
+      expect(find.text('같은 성분'), findsNothing);
+    });
+
     testWidgets('걸린 것이 없으면 등록된 조합이 없다고만 하고 빠지는 약을 알린다', (tester) async {
       await _pumpRecords(
         tester,
@@ -458,6 +523,8 @@ void main() {
       await _tap(tester, find.text('상세보기'));
 
       expect(find.text('병용금기로 등록된 조합은 없어요.'), findsOneWidget);
+      expect(find.text('성분이 같은 다른 약은 없어요.'), findsOneWidget);
+      expect(find.textContaining('확인하지 못한 처방 약'), findsNothing);
       expect(find.textContaining('모르는 약'), findsOneWidget);
       expect(find.textContaining('확인되지 않아요'), findsOneWidget);
       expect(find.textContaining('안전'), findsNothing);
@@ -473,7 +540,7 @@ void main() {
       await _pumpRecords(tester, records);
       await _tap(tester, find.text('상세보기'));
 
-      expect(find.text('병용금기 확인을 하지 못했어요.'), findsOneWidget);
+      expect(find.text('병용금기와 같은 성분 확인을 하지 못했어요.'), findsOneWidget);
       expect(find.textContaining('조합은 없어요'), findsNothing);
       // 기록 자체는 그대로 보인다.
       expect(find.text('[제품명 A]'), findsOneWidget);

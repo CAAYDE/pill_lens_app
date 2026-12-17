@@ -115,7 +115,7 @@ String recordTitle(MedicationRecord record) =>
 
 /// 기록 한 건(2-2-c). 목록에서 찾는다. 없으면 null.
 /// 목록에 이미 약 정보까지 다 들어 있고, 같은 목록을 보니 목록과 상세가 서로 다른 내용을 보일 일도 없다.
-/// 목록에 없는 병용금기만 상세 API에서 따로 읽는다([recordWarningsProvider]).
+/// 목록에 없는 확인 결과(병용금기, 같은 성분)만 상세 API에서 따로 읽는다([recordWarningsProvider]).
 final medicationRecordProvider = Provider.autoDispose
     .family<AsyncValue<MedicationRecord?>, String>(
       (ref, id) => ref
@@ -123,13 +123,12 @@ final medicationRecordProvider = Provider.autoDispose
           .whenData((records) => records.where((r) => r.id == id).firstOrNull),
     );
 
-/// 기록의 약마다 병용금기로 등록된 내 약(상세 API, 서버 #108). 키는 기록 id.
+/// 기록의 약마다 병용금기로 등록됐거나 성분이 같은 내 약(상세 API, 서버 #108, #111). 키는 기록 id.
 /// 다른 기록이나 처방이 바뀌면 결과도 바뀌므로 상세를 열 때마다 새로 읽는다(autoDispose).
-/// 실패해도 기록은 그대로 보이고, 병용금기 자리에만 「다시 시도」가 나온다.
+/// 실패해도 기록은 그대로 보이고, 확인 결과 자리에만 「다시 시도」가 나온다.
 final recordWarningsProvider = FutureProvider.autoDispose
-    .family<Map<String, List<CombinationWarning>>, String>(
-      (ref, id) => ref
-          .watch(medicationRecordRepositoryProvider)
-          .fetchCombinationWarnings(id),
+    .family<RecordWarnings, String>(
+      (ref, id) =>
+          ref.watch(medicationRecordRepositoryProvider).fetchWarnings(id),
       retry: (retryCount, error) => null,
     );

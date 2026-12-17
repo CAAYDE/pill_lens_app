@@ -6,14 +6,13 @@ abstract interface class MedicationRecordRepository {
   /// 최신순(확인 시각, 같으면 나중에 저장한 것). 순서는 서버가 정한다.
   Future<List<MedicationRecord>> fetchRecords();
 
-  /// 기록의 약(itemSeq)마다 병용금기로 등록된 내 약(서버 #108). 없는 약은 빈 목록.
+  /// 기록의 약마다 병용금기로 등록됐거나 성분이 같은 내 약(서버 #108, #111).
   /// 같은 기록의 약은 기간과 상관없이, 다른 기록과 처방의 약은 복용 기간이 겹칠 때만 대조한다.
+  /// 기간을 모르는 처방 약은 [RecordWarnings.unchecked]로 따로 온다.
   /// 없는 기록이면 MEDICATION_RECORD_NOT_FOUND.
-  Future<Map<String, List<CombinationWarning>>> fetchCombinationWarnings(
-    String id,
-  );
+  Future<RecordWarnings> fetchWarnings(String id);
 
-  /// 확인한 약을 저장하고 기록 id를 돌려준다. [drugs]는 1~50개.
+  /// 확인한 약을 저장하고 기록 id를 돌려준다. 약은 1~50개, 같은 약은 서버가 하나로 합친다.
   Future<String> saveRecord({
     required DateTime takenAt,
     required RecordInput input,
