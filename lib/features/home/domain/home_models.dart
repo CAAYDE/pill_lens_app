@@ -11,6 +11,7 @@ class HomePrescription {
     required this.source,
     required this.drugCount,
     required this.date,
+    required this.hasPrescribedDate,
     this.pharmacyName,
     this.clinicName,
   });
@@ -20,6 +21,7 @@ class HomePrescription {
     source: prescription.source,
     drugCount: prescription.drugs.length,
     date: prescription.date,
+    hasPrescribedDate: prescription.hasPrescribedDate,
     pharmacyName: prescription.pharmacyName,
     clinicName: prescription.clinicName,
   );
@@ -28,7 +30,7 @@ class HomePrescription {
   final PrescriptionSource source;
   final int drugCount;
 
-  /// 간편인증은 처방일, 촬영과 직접 입력은 등록일.
+  final bool hasPrescribedDate;
   final DateTime? date;
   final String? pharmacyName;
   final String? clinicName;
