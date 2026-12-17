@@ -16,7 +16,10 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../catalog/domain/catalog_models.dart';
 import '../../catalog/presentation/catalog_providers.dart';
+import '../domain/dosing_input.dart';
 import '../domain/prescription_models.dart';
+import 'dosing_step.dart';
+import 'drug_selection_panel.dart';
 import 'easy_auth/easy_auth_flow.dart';
 
 class PrescriptionPhotoPage extends ConsumerStatefulWidget {
@@ -29,27 +32,6 @@ class PrescriptionPhotoPage extends ConsumerStatefulWidget {
       _PrescriptionPhotoPageState();
 }
 
-enum _OptionalDrugField {
-  oneDose('1회 투약량', 20, example: '예: 0.5'),
-  dailyDoses('1일 투여횟수', 20, example: '예: 3회'),
-  totalDosingDays('총 투약일수', 20, example: '예: 3일');
-
-  const _OptionalDrugField(this.label, this.maxLength, {required this.example});
-
-  final String label;
-  final int maxLength;
-  final String example;
-
-  bool get isCount => this == dailyDoses || this == totalDosingDays;
-
-  int? parseCount(String input) {
-    final suffix = this == dailyDoses ? '회' : '일(?:분)?';
-    final pattern = RegExp(r'^(\d+)\s*' + '(?:$suffix)?' + r'$');
-    final value = int.tryParse(pattern.firstMatch(input)?.group(1) ?? '');
-    return value != null && value > 0 ? value : null;
-  }
-}
-
 class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
   final _text = TextEditingController();
   static const _maxQueryLength = 50;
@@ -57,8 +39,6 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
   final _drugs = <PrescribedDrug>[];
   PrescribedDrug? _selectedDrug;
   int? _optionalDrugIndex;
-  final _detailValues = <_OptionalDrugField, String>{};
-  _OptionalDrugField _detailField = _OptionalDrugField.oneDose;
   bool _showSteps = false;
   bool _manualQuery = false;
   Timer? _searchDebounce;
@@ -126,7 +106,6 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         _ocrMessage = null;
         _drugs.clear();
         _optionalDrugIndex = null;
-        _detailValues.clear();
         _showSteps = true;
         _resetSelection();
         _dateText = '';
@@ -346,13 +325,6 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     });
   }
 
-  String? _detailValue(PrescribedDrug drug, _OptionalDrugField field) =>
-      switch (field) {
-        _OptionalDrugField.oneDose => drug.dosePerTime,
-        _OptionalDrugField.dailyDoses => drug.timesPerDay?.toString(),
-        _OptionalDrugField.totalDosingDays => drug.days?.toString(),
-      };
-
   void _openDosingStep() {
     if (_drugs.isEmpty) return;
     FocusScope.of(context).unfocus();
@@ -365,36 +337,12 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
   void _loadOptionalDrug(int index) {
     _resetSelection();
     _optionalDrugIndex = index;
-    _detailField = _OptionalDrugField.oneDose;
-    _detailValues.clear();
     final drug = _drugs[index];
-    for (final field in _OptionalDrugField.values) {
-      if (_detailValue(drug, field) case final value?) {
-        _detailValues[field] = value;
-      }
-    }
-    _text.text = _detailValues[_detailField] ?? '';
-  }
-
-  void _captureDetailInput() {
-    final value = _text.text.trim();
-    if (value.isEmpty) {
-      _detailValues.remove(_detailField);
-    } else {
-      _detailValues[_detailField] = value;
-    }
-  }
-
-  void _switchOptionalField(_OptionalDrugField field) {
-    if (_detailField == field) return;
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _captureDetailInput();
-      _detailField = field;
-      _selectedWords.clear();
-      _error = null;
-      _text.text = _detailValues[field] ?? '';
-    });
+    _text.text = [
+      if (drug.dosePerTime case final dose?) dose,
+      if (drug.timesPerDay case final times?) '${times}회',
+      if (drug.days case final days?) '${days}일',
+    ].join(' ');
   }
 
   void _saveDrugDetails() {
@@ -402,36 +350,18 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     final drug = _drugs[index];
     FocusScope.of(context).unfocus();
     setState(() {
-      _captureDetailInput();
-      for (final entry in _detailValues.entries) {
-        final field = entry.key;
-        final value = entry.value;
-        final error = value.characters.length > field.maxLength
-            ? '${field.label}은(는) ${field.maxLength}자까지 입력할 수 있어요.'
-            : field.isCount && field.parseCount(value) == null
-            ? '${field.label}은(는) 양의 정수로 입력해 주세요.'
-            : null;
-        if (error != null) {
-          _detailField = field;
-          _text.text = value;
-          _selectedWords.clear();
-          _error = error;
-          return;
-        }
+      final details = parseDosingInput(_text.text);
+      if (details == null) {
+        _error = '용량·횟수·일수를 확인해 주세요. 예: 1정 3회 5일';
+        return;
       }
-      final dailyDoses = _detailValues[_OptionalDrugField.dailyDoses];
-      final totalDosingDays = _detailValues[_OptionalDrugField.totalDosingDays];
       _drugs[index] = PrescribedDrug(
         name: drug.name,
         itemSeq: drug.itemSeq,
         effect: drug.effect,
-        dosePerTime: _detailValues[_OptionalDrugField.oneDose],
-        timesPerDay: dailyDoses == null
-            ? null
-            : _OptionalDrugField.dailyDoses.parseCount(dailyDoses),
-        days: totalDosingDays == null
-            ? null
-            : _OptionalDrugField.totalDosingDays.parseCount(totalDosingDays),
+        dosePerTime: details.dose,
+        timesPerDay: details.times,
+        days: details.days,
         ingredients: drug.ingredients,
         content: drug.content,
         formula: drug.formula,
@@ -469,7 +399,6 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
 
   void _returnToSteps() {
     _optionalDrugIndex = null;
-    _detailValues.clear();
     _selectingDate = false;
     _showSteps = true;
     _resetSelection();
@@ -738,7 +667,13 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
                           : () => zoomAtCenter(1.5),
                     ),
                     const Spacer(),
-                    _replacePhotoMenu(),
+                    Flexible(
+                      flex: 5,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _replacePhotoMenu(),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -794,13 +729,17 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
       );
     }
     if (search.hasError || matches.isEmpty) {
-      return Text(
-        _manualQuery
-            ? '약품명을 찾지 못했어요. 이름을 바꿔 검색하거나 사진에서 다른 글자를 눌러 주세요.'
-            : '약품명을 확인하지 못했어요. 사진에서 다른 글자를 눌러 주세요.',
+      return SingleChildScrollView(
+        child: Text(
+          _manualQuery
+              ? '약품명을 찾지 못했어요. 이름을 바꿔 검색하거나 사진에서 다른 글자를 눌러 주세요.'
+              : '약품명을 확인하지 못했어요. 사진에서 다른 글자를 눌러 주세요.',
+        ),
       );
     }
     return ListView.separated(
+      key: ValueKey(_query),
+      padding: EdgeInsets.zero,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: matches.length + (exact ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s8),
@@ -875,48 +814,14 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
     ),
   );
 
-  Widget _detailInput() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: AppSpacing.s8,
-    children: [
-      DropdownButton<_OptionalDrugField>(
-        value: _detailField,
-        isExpanded: true,
-        menuMaxHeight: 320,
-        items: [
-          for (final field in _OptionalDrugField.values)
-            DropdownMenuItem(value: field, child: Text(field.label)),
-        ],
-        onChanged: _busy
-            ? null
-            : (field) {
-                if (field != null) _switchOptionalField(field);
-              },
-      ),
-      TextField(
-        controller: _text,
-        enabled: !_busy,
-        minLines: 1,
-        maxLines: 2,
-        onChanged: (_) => setState(() {
-          _selectedWords.clear();
-          _error = null;
-        }),
-        decoration: InputDecoration(
-          labelText: _detailField.label,
-          hintText: _detailField.example,
-        ),
-      ),
-    ],
-  );
-
   Widget _stepProgress() {
     final dateConfirmed = _dateText.isNotEmpty;
     final drugConfirmed = _drugs.isNotEmpty;
     final dosingEntered = _drugs.any(
-      (drug) => _OptionalDrugField.values.any(
-        (field) => _detailValue(drug, field) != null,
-      ),
+      (drug) =>
+          drug.dosePerTime != null ||
+          drug.timesPerDay != null ||
+          drug.days != null,
     );
     final active = _selectingDate || !dateConfirmed
         ? 0
@@ -924,6 +829,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         ? 1
         : 2;
     final canNavigate = _showSteps && !_busy;
+    final canViewDrugs = active == 1 && drugConfirmed && !_showSteps && !_busy;
 
     return _PhotoStepProgress(
       active: active,
@@ -937,9 +843,17 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
         ),
         (
           label: '약품명 선택',
-          status: drugConfirmed ? '${_drugs.length}개 확정' : '필수',
+          status: canViewDrugs
+              ? '확정한 약 ${_drugs.length}개 ›'
+              : drugConfirmed
+              ? '${_drugs.length}개 확정'
+              : '필수',
           done: drugConfirmed,
-          onTap: canNavigate && dateConfirmed ? _openDrugSelection : null,
+          onTap: canViewDrugs
+              ? _showAddedDrugs
+              : canNavigate && dateConfirmed
+              ? _openDrugSelection
+              : null,
         ),
         (
           label: '투약 정보',
@@ -1170,6 +1084,68 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
                         builder: (context, constraints) {
                           final keyboardOpen =
                               MediaQuery.viewInsetsOf(context).bottom > 0;
+                          if (pendingDrug != null) {
+                            return DosingStep(
+                              key: ValueKey(_optionalDrugIndex),
+                              preview: _photoPreview(
+                                photo,
+                                showControls:
+                                    !keyboardOpen &&
+                                    constraints.maxHeight >= 400,
+                              ),
+                              message: _ocrMessage,
+                              controller: _text,
+                              onChanged: () => setState(() {
+                                _selectedWords.clear();
+                                _error = null;
+                              }),
+                              busy: _busy,
+                              error: _error,
+                              footerLabel: footerLabel,
+                              onSave: _saveDrugDetails,
+                              onSkip: () => setState(_returnToSteps),
+                            );
+                          }
+                          if (!_selectingDate) {
+                            final message =
+                                _error ?? (search == null ? guidance : null);
+                            return DrugSelectionPanel(
+                              searching: search != null,
+                              preview: (controls) =>
+                                  _photoPreview(photo, showControls: controls),
+                              input: _inputField(null),
+                              results: _busy
+                                  ? const Align(
+                                      alignment: Alignment.topCenter,
+                                      child: LinearProgressIndicator(),
+                                    )
+                                  : message != null
+                                  ? SingleChildScrollView(
+                                      child: Text(
+                                        message,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    )
+                                  : _drugResults(
+                                      search,
+                                      matches.drugs,
+                                      readyDrug,
+                                      exact: matches.exact,
+                                    ),
+                              footer: AppButton(
+                                label: footerLabel,
+                                onPressed: _busy
+                                    ? null
+                                    : readyDrug != null
+                                    ? () => _confirmDrug(readyDrug)
+                                    : canFinishDrugSelection
+                                    ? _openDosingStep
+                                    : null,
+                              ),
+                            );
+                          }
                           return Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.s16,
@@ -1196,10 +1172,7 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
                                   ),
                                 ),
                                 const SizedBox(height: AppSpacing.s8),
-                                if (pendingDrug != null)
-                                  _detailInput()
-                                else
-                                  _inputField(date),
+                                _inputField(date),
                                 const SizedBox(height: AppSpacing.s8),
                                 Expanded(
                                   child: _busy
@@ -1209,33 +1182,8 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
                                         )
                                       : _error != null
                                       ? Text(_error!)
-                                      : _selectingDate || pendingDrug != null
-                                      ? const SizedBox.shrink()
-                                      : _drugResults(
-                                          search,
-                                          matches.drugs,
-                                          readyDrug,
-                                          exact: matches.exact,
-                                        ),
+                                      : const SizedBox.shrink(),
                                 ),
-                                if (pendingDrug == null &&
-                                    !_selectingDate &&
-                                    _drugs.isNotEmpty &&
-                                    !keyboardOpen)
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: TextButton(
-                                      onPressed: _busy ? null : _showAddedDrugs,
-                                      child: Text('확정한 약 ${_drugs.length}개'),
-                                    ),
-                                  ),
-                                if (pendingDrug != null && !keyboardOpen)
-                                  TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => setState(_returnToSteps),
-                                    child: const Text('투약 정보 건너뛰기'),
-                                  ),
                                 Padding(
                                   padding: const EdgeInsets.only(
                                     top: AppSpacing.s8,
@@ -1243,19 +1191,9 @@ class _PrescriptionPhotoPageState extends ConsumerState<PrescriptionPhotoPage> {
                                   ),
                                   child: AppButton(
                                     label: footerLabel,
-                                    onPressed: _busy
+                                    onPressed: _busy || date == null
                                         ? null
-                                        : pendingDrug != null
-                                        ? _saveDrugDetails
-                                        : _selectingDate
-                                        ? date == null
-                                              ? null
-                                              : () => _confirmDate(date)
-                                        : readyDrug != null
-                                        ? () => _confirmDrug(readyDrug)
-                                        : canFinishDrugSelection
-                                        ? _openDosingStep
-                                        : null,
+                                        : () => _confirmDate(date),
                                   ),
                                 ),
                               ],
@@ -1451,7 +1389,10 @@ class _PhotoStepProgress extends StatelessWidget {
                                     step.status,
                                     textAlign: TextAlign.center,
                                     style: theme.bodySmall?.copyWith(
-                                      color: AppColors.textSecondary,
+                                      color:
+                                          step.onTap != null && active == index
+                                          ? AppColors.primary
+                                          : AppColors.textSecondary,
                                     ),
                                   ),
                                 ],
