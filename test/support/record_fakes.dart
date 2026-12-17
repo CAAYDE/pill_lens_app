@@ -66,7 +66,7 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   int _nextId = 100;
 
   int fetchCount = 0;
-  final saved = <({DateTime takenAt, List<RecordDrugInput> drugs})>[];
+  final saved = <({DateTime takenAt, RecordInput input})>[];
   final renamed = <(String, String?)>[];
   final deleted = <String>[];
 
@@ -100,10 +100,10 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   @override
   Future<String> saveRecord({
     required DateTime takenAt,
-    required List<RecordDrugInput> drugs,
+    required RecordInput input,
   }) async {
     if (saveError != null) throw saveError!;
-    saved.add((takenAt: takenAt, drugs: drugs));
+    saved.add((takenAt: takenAt, input: input));
     final id = '${_nextId++}';
     _items.insert(
       0,
@@ -111,7 +111,7 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
         id: id,
         takenAt: takenAt,
         drugs: [
-          for (final drug in drugs)
+          for (final drug in input.drugs)
             MedicationRecordDrug(
               itemSeq: drug.itemSeq,
               method: drug.method,

@@ -81,6 +81,10 @@ class CandidateDrug {
   }
 }
 
+/// 서버가 보관한 식별(`identifyId`)과 그 응답 안의 알약 번호(`pills[].index`). 기록 저장 때 같이 보내
+/// 사용자가 확인한 약을 사진 속 그 알약에 붙인다(학습용, 서버 #112).
+typedef PillSource = ({String identifyId, int index});
+
 /// 사진에서 찾은 알약 하나.
 class DetectedPill {
   const DetectedPill({
@@ -88,6 +92,7 @@ class DetectedPill {
     required this.box,
     required this.verdict,
     this.candidates = const [],
+    this.source,
   });
 
   /// 서버가 붙인 번호(0부터). 화면 번호는 목록 순서로 따로 매긴다.
@@ -99,6 +104,10 @@ class DetectedPill {
   /// `outsideCandidates`(처방 밖 후보)는 받지 않는다. 처방 밖 약은 처방 없이 다시 식별해서
   /// AI 판정을 받는다(identify_with_fallback.dart, 12/9).
   final List<CandidateDrug> candidates;
+
+  /// 이 판정이 나온 식별. 처방 없이 다시 식별한 알약은 [index]와 번호가 다를 수 있다.
+  /// 서버가 사진을 보관하지 못했으면 null.
+  final PillSource? source;
 
   /// 안전 규칙 1, 3: 확정은 후보가 실제로 있을 때만, 다후보는 하나로 단정하지 않는다.
   PillStatus get status => switch (verdict) {

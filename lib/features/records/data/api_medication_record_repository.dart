@@ -40,14 +40,19 @@ class ApiMedicationRecordRepository implements MedicationRecordRepository {
   @override
   Future<String> saveRecord({
     required DateTime takenAt,
-    required List<RecordDrugInput> drugs,
+    required RecordInput input,
   }) => _client.post(
     _path,
     body: {
+      'identifyId': ?input.identifyId,
       'takenAt': localDateTimeWire(takenAt),
       'drugs': [
-        for (final drug in drugs)
-          {'itemSeq': drug.itemSeq, 'method': drug.method.wire},
+        for (final drug in input.drugs)
+          {
+            'itemSeq': drug.itemSeq,
+            'method': drug.method.wire,
+            'pillIndex': ?drug.pillIndex,
+          },
       ],
     },
     decode: (data) => '${(data! as Map<String, dynamic>)['id']}',

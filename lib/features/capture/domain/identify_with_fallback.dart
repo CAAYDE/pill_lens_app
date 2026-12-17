@@ -39,7 +39,7 @@ Future<IdentifyResult> identifyWithFallback(
 }
 
 /// 재요청 결과에서 같은 자리 알약의 판정으로 바꾼다. 번호와 박스는 첫 결과를 그대로 둔다
-/// (검출 확인 화면 번호가 바뀌지 않게). 같은 자리를 못 찾으면 첫 결과를 둔다.
+/// (검출 확인 화면 번호가 바뀌지 않게). 학습용 [DetectedPill.source]는 판정이 나온 재요청 것을 쓴다. 같은 자리를 못 찾으면 첫 결과를 둔다.
 DetectedPill _retried(DetectedPill pill, List<DetectedPill> retried) {
   final same = _sameBox(pill.box, retried);
   if (same == null) return pill;
@@ -48,6 +48,7 @@ DetectedPill _retried(DetectedPill pill, List<DetectedPill> retried) {
     box: pill.box,
     verdict: same.verdict,
     candidates: same.candidates,
+    source: same.source,
   );
 }
 

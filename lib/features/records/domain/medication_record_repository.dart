@@ -16,7 +16,7 @@ abstract interface class MedicationRecordRepository {
   /// 확인한 약을 저장하고 기록 id를 돌려준다. [drugs]는 1~50개.
   Future<String> saveRecord({
     required DateTime takenAt,
-    required List<RecordDrugInput> drugs,
+    required RecordInput input,
   });
 
   /// 2-2-a 기록 제목 바꾸기. [title]이 null이면 제목을 지워 화면이 다시 확인 시각을 보인다.

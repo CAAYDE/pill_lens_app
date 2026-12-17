@@ -31,34 +31,74 @@ final medicationRecordsProvider = FutureProvider<List<MedicationRecord>>((
 /// [ConfirmMethod.selected]로 넣는다. 고르지 않은 후보와 모르는 약은 넣지 않는다(서버에 저장하지 않음).
 ///
 /// 기록은 알 수가 아니라 어떤 약을 확인했는지 남긴다(처방 없이도 식별 후보를 좁히는 데 씀, 12/5 지호).
-/// 같은 약이 여러 알이면 한 번만 넣고, 하나라도 직접 골랐으면 selected로 둔다(서버 #102 합치기와 같음).
-/// 서버가 어차피 합치더라도 앱이 먼저 합친다. 안 그러면 1-1-4 시트에는 이름이 두 번 보이고
-/// 목록에는 한 번 보여서, 같은 저장 결과가 화면마다 다르게 보인다.
-/// selected를 우선하는 이유: 한 알이라도 사람이 골랐으면 그 약은 AI만으로 확정된 게 아니다.
-List<RecordDrugInput> recordDrugsFrom(List<CapturedPill> pills) {
+/// 그래도 학습용으로 알약마다 정답을 남길 수 있게 같은 약 여러 알을 합치지 않고 그대로 보낸다(#112).
+/// 기록에는 서버가 하나로 합치고, 하나라도 직접 골랐으면 selected로 둔다(#102).
+/// 앱이 합치면 AI가 확정한 알까지 「직접 고름」으로 가서 학습 정답이 틀어진다.
+///
+/// 서버는 기록 하나에 식별 하나만 받는다. 다시 찍은 알약이 있으면 사진이 여러 장이라,
+/// 하나를 골라 연결하고 다른 식별의 알약은 번호 없이 보낸다. 직접 고른 약이 많은 식별이 먼저다.
+/// AI가 하나로 못 정한 알약의 정답이라 학습에 쓰이고, 확정만 있는 사진은 대부분 보내지 않는다(#106).
+/// 그다음은 저장할 약이 많은 것, 같으면 앞 알약 것.
+RecordInput recordInputFrom(List<CapturedPill> pills) {
+  final saved = [
+    for (final pill in pills)
+      if (pill.pill.identifiedDrug case final drug?)
+        (drug.itemSeq, ConfirmMethod.identified, pill.pill.source)
+      else if (pill.chosenDrug case final drug?)
+        (drug.itemSeq, ConfirmMethod.selected, pill.pill.source),
+  ];
+  final scores = <String, int>{};
+  for (final (_, method, source) in saved) {
+    if (source == null) continue;
+    // 직접 고른 약 하나가 확정 약을 모두 합친 것보다 앞선다.
+    final score = method == ConfirmMethod.selected ? saved.length + 1 : 1;
+    scores.update(
+      source.identifyId,
+      (sum) => sum + score,
+      ifAbsent: () => score,
+    );
+  }
+  String? identifyId;
+  for (final MapEntry(key: id, value: score) in scores.entries) {
+    if (identifyId == null || score > scores[identifyId]!) identifyId = id;
+  }
+
+  final drugs = <RecordDrugInput>[
+    for (final (itemSeq, method, source) in saved)
+      (
+        itemSeq: itemSeq,
+        method: method,
+        pillIndex: source != null && source.identifyId == identifyId
+            ? source.index
+            : null,
+      ),
+  ];
+  // 학습용 연결 때문에 기록 저장이 막히면 안 된다. 서버 제한을 넘으면 연결을 빼고 약만 합쳐 보낸다.
+  final overLimit =
+      drugs.length > _maxRecordDrugs ||
+      drugs.any((drug) => (drug.pillIndex ?? 0) > _maxPillIndex);
+  return overLimit
+      ? (identifyId: null, drugs: _merged(drugs))
+      : (identifyId: identifyId, drugs: drugs);
+}
+
+/// 서버 제한(`drugs` 50개, `pillIndex` 99).
+const _maxRecordDrugs = 50;
+const _maxPillIndex = 99;
+
+/// 같은 약을 하나로. 합치는 기준은 서버 #102와 같다.
+List<RecordDrugInput> _merged(List<RecordDrugInput> drugs) {
   final byItemSeq = <String, ConfirmMethod>{};
-  for (final pill in pills) {
-    final RecordDrugInput? input = switch (pill) {
-      _ when pill.pill.identifiedDrug != null => (
-        itemSeq: pill.pill.identifiedDrug!.itemSeq,
-        method: ConfirmMethod.identified,
-      ),
-      _ when pill.chosenDrug != null => (
-        itemSeq: pill.chosenDrug!.itemSeq,
-        method: ConfirmMethod.selected,
-      ),
-      _ => null,
-    };
-    if (input == null) continue;
+  for (final drug in drugs) {
     byItemSeq.update(
-      input.itemSeq,
-      (method) => method == ConfirmMethod.selected ? method : input.method,
-      ifAbsent: () => input.method,
+      drug.itemSeq,
+      (method) => method == ConfirmMethod.selected ? method : drug.method,
+      ifAbsent: () => drug.method,
     );
   }
   return [
     for (final MapEntry(key: itemSeq, value: method) in byItemSeq.entries)
-      (itemSeq: itemSeq, method: method),
+      (itemSeq: itemSeq, method: method, pillIndex: null),
   ];
 }
 

@@ -20,7 +20,15 @@ enum ConfirmMethod {
 }
 
 /// 저장할 약 하나. 복용 기간과 복용 방법은 보내지 않아 서버가 처방에서 채운다(#101 전 임시 규칙).
-typedef RecordDrugInput = ({String itemSeq, ConfirmMethod method});
+/// [pillIndex]는 [RecordInput.identifyId] 사진 속 알약 번호. 그 사진의 알약이 아니면 null.
+typedef RecordDrugInput = ({
+  String itemSeq,
+  ConfirmMethod method,
+  int? pillIndex,
+});
+
+/// 저장할 기록의 약과, 그 사진을 식별한 ID(학습용, 서버 #112). 연결할 식별이 없으면 [identifyId]는 null.
+typedef RecordInput = ({String? identifyId, List<RecordDrugInput> drugs});
 
 /// 기록 안의 약 하나.
 class MedicationRecordDrug {

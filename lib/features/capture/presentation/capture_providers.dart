@@ -63,8 +63,9 @@ class CapturedPill {
   CandidateDrug? get shownDrug => pill.identifiedDrug ?? chosenDrug;
 }
 
-/// 촬영 한 번의 상태. 결과 화면을 떠나 홈으로 가면 지운다(사진은 기기에도 서버에도 남기지 않음).
-/// 「기록에 저장」은 확인한 약의 코드만 서버로 보낸다(#102).
+/// 촬영 한 번의 상태. 결과 화면을 떠나 홈으로 가면 지운다(사진은 기기에 남기지 않음).
+/// 서버는 식별한 사진을 잠시 보관하고, 기록에 저장하지 않으면 1시간쯤 뒤 지운다(#112).
+/// 「기록에 저장」은 확인한 약의 코드와 식별 ID, 알약 번호를 보낸다(#102, #112).
 class CaptureSession {
   const CaptureSession({
     this.photo,

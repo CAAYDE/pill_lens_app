@@ -55,10 +55,21 @@ void main() {
 
     final id = await repository.saveRecord(
       takenAt: DateTime(2026, 12, 3, 10, 59, 7, 123),
-      drugs: const [
-        (itemSeq: '202106092', method: ConfirmMethod.identified),
-        (itemSeq: '200003092', method: ConfirmMethod.selected),
-      ],
+      input: const (
+        identifyId: null,
+        drugs: [
+          (
+            itemSeq: '202106092',
+            method: ConfirmMethod.identified,
+            pillIndex: null,
+          ),
+          (
+            itemSeq: '200003092',
+            method: ConfirmMethod.selected,
+            pillIndex: null,
+          ),
+        ],
+      ),
     );
 
     expect(id, '15');
@@ -72,6 +83,30 @@ void main() {
         {'itemSeq': '202106092', 'method': 'IDENTIFIED'},
         {'itemSeq': '200003092', 'method': 'SELECTED'},
       ],
+    });
+  });
+
+  test('식별 ID가 있으면 알약 번호와 같이 보내고, 번호를 모르는 약은 번호만 뺀다 (#112)', () async {
+    final (repository, adapter) = _repository((_) => _ok({'id': 16}));
+
+    await repository.saveRecord(
+      takenAt: DateTime(2026, 12, 17, 9),
+      input: const (
+        identifyId: 'id-1',
+        drugs: [
+          (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: 0),
+          (itemSeq: '2', method: ConfirmMethod.selected, pillIndex: null),
+        ],
+      ),
+    );
+
+    expect(adapter.requests.single.data, {
+      'takenAt': '2026-12-17T09:00:00',
+      'drugs': [
+        {'itemSeq': '1', 'method': 'IDENTIFIED', 'pillIndex': 0},
+        {'itemSeq': '2', 'method': 'SELECTED'},
+      ],
+      'identifyId': 'id-1',
     });
   });
 
@@ -147,7 +182,12 @@ void main() {
     await expectLater(
       repository.saveRecord(
         takenAt: DateTime(2026, 12, 3),
-        drugs: const [(itemSeq: '1', method: ConfirmMethod.identified)],
+        input: const (
+          identifyId: null,
+          drugs: [
+            (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: null),
+          ],
+        ),
       ),
       throwsA(
         isA<ApiException>()

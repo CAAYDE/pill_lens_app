@@ -1,5 +1,6 @@
 // 1-1-2 「기록에 저장」과 1-1-4 저장 완료 시트(복용 기록 저장 API, 백엔드 #102).
-// 확인한 약(찾았어요, 후보 중 고른 약)의 코드만 저장한다. 모르는 약, 고르지 않은 후보, 사진은 저장하지 않는다.
+// 확인한 약(찾았어요, 후보 중 고른 약)의 코드만 저장한다. 모르는 약, 고르지 않은 후보는 저장하지 않는다.
+// 사진은 앱이 다시 보내지 않고, 서버가 식별할 때 잠시 보관한 것에 연결할 ID와 알약 번호만 보낸다(학습용, #112).
 // 고르지 않은 후보를 점수 높은 약으로 채워 넣지 않는다. 사용자가 고르지 않은 약을 기록에 넣으면
 // 추측을 사실처럼 남기는 것이다(안전 규칙 1, 3).
 // 안전 규칙 5: 저장되지 않은 알약이 있으면 시트에서 개수를 함께 알린다(12/4 지호, 문구는 임시).
@@ -37,8 +38,8 @@ class _SaveRecordButtonState extends ConsumerState<SaveRecordButton> {
     if (_saving) return;
     final session = ref.read(captureSessionProvider);
     final pills = session.pills;
-    final drugs = recordDrugsFrom(pills);
-    if (drugs.isEmpty) return _explainNothingToSave(pills);
+    final input = recordInputFrom(pills);
+    if (input.drugs.isEmpty) return _explainNothingToSave(pills);
     final takenAt = session.takenAt ?? DateTime.now();
     setState(() {
       _saving = true;
@@ -47,7 +48,7 @@ class _SaveRecordButtonState extends ConsumerState<SaveRecordButton> {
     try {
       await ref
           .read(medicationRecordRepositoryProvider)
-          .saveRecord(takenAt: takenAt, drugs: drugs);
+          .saveRecord(takenAt: takenAt, input: input);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {

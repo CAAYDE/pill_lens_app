@@ -109,6 +109,7 @@ DetectedPill _pill(
   int index,
   IdentifyVerdict verdict, [
   List<CandidateDrug> candidates = const [],
+  PillSource? source,
 ]) => DetectedPill(
   index: index,
   box: PillBox(
@@ -118,6 +119,7 @@ DetectedPill _pill(
     y2: 300,
   ),
   verdict: verdict,
+  source: source,
   candidates: candidates,
 );
 
@@ -509,9 +511,9 @@ void main() {
 
       expect(records.saved, hasLength(1));
       expect(records.saved.single.takenAt, takenAt);
-      expect(records.saved.single.drugs, [
-        (itemSeq: '1', method: ConfirmMethod.identified),
-        (itemSeq: '23', method: ConfirmMethod.selected),
+      expect(records.saved.single.input.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: null),
+        (itemSeq: '23', method: ConfirmMethod.selected, pillIndex: null),
       ]);
       expect(find.text('저장 완료'), findsOneWidget);
       expect(find.text('타이레놀정500밀리그람, 후보약다정'), findsOneWidget);
@@ -545,20 +547,25 @@ void main() {
       await _tap(tester, find.text('4개 확인하기'));
       await _tap(tester, find.text('기록에 저장'));
 
-      expect(records.saved.single.drugs, [
-        (itemSeq: '1', method: ConfirmMethod.identified),
+      expect(records.saved.single.input.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: null),
       ]);
       expect(find.text('• 모르는 약 2개는 저장하지 않았어요'), findsOneWidget);
       expect(find.text('• 후보를 고르지 않은 약 1개는 저장하지 않았어요'), findsOneWidget);
     });
 
-    testWidgets('같은 약 여러 알은 한 번만 저장하고 이름도 한 번만 보인다', (tester) async {
+    testWidgets('같은 약 여러 알은 알약마다 보내고(서버가 합침) 이름은 한 번만 보인다', (tester) async {
       final sameTwice = IdentifyResult(
         imageWidth: 2000,
         imageHeight: 1500,
         pills: [
           for (final i in [0, 1])
-            _pill(i, IdentifyVerdict.identified, [_drug('1', '타이레놀정500밀리그람')]),
+            _pill(
+              i,
+              IdentifyVerdict.identified,
+              [_drug('1', '타이레놀정500밀리그람')],
+              (identifyId: 'id-1', index: i),
+            ),
         ],
       );
       final records = MemoryMedicationRecordRepository();
@@ -571,9 +578,12 @@ void main() {
       await _tap(tester, find.text('2개 확인하기'));
       await _tap(tester, find.text('기록에 저장'));
 
-      // 기록은 알 수가 아니라 어떤 약인지 남긴다(서버 #102도 합친다).
-      expect(records.saved.single.drugs, [
-        (itemSeq: '1', method: ConfirmMethod.identified),
+      // 학습용으로 알약마다 정답을 남긴다(#112). 기록에는 서버가 하나로 합친다(#102).
+      final input = records.saved.single.input;
+      expect(input.identifyId, 'id-1');
+      expect(input.drugs, [
+        (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: 0),
+        (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: 1),
       ]);
       expect(
         find.descendant(
