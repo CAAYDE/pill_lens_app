@@ -20,6 +20,8 @@ class AppPrefs {
   Future<void> setLastLoginMethod(LoginMethod method) =>
       _prefs.setString(_lastLoginKey, method.name);
 
+  Future<void> clearLastLoginMethod() => _prefs.remove(_lastLoginKey);
+
   /// SDK 로그인을 시작할 때 남기는 표시. 끝나면 지운다.
   /// 앱을 다시 켰을 때 남아 있으면 로그인 중에 앱이 정리됐다는 뜻이다(01-b).
   LoginMethod? get pendingSocialLogin =>

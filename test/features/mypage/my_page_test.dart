@@ -219,6 +219,12 @@ void main() {
 
       expect(find.byType(StartPage), findsOneWidget);
       expect(find.text('로그아웃했어요'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _tap(tester, '시작하기');
+      expect(find.text('카카오 로그인'), findsOneWidget);
+      expect(find.text('최근 로그인'), findsOneWidget);
+      expect(find.byKey(const ValueKey('recent-login-outline')), findsOneWidget);
       expect(setup.storage.refresh, isNull);
     });
 
@@ -262,6 +268,13 @@ void main() {
         tester.element(find.byType(StartPage)),
       );
       expect(await container.read(prescriptionsProvider.future), isEmpty);
+      expect(container.read(appPrefsProvider).lastLoginMethod, isNull);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _tap(tester, '시작하기');
+      expect(find.text('카카오 로그인'), findsOneWidget);
+      expect(find.text('최근 로그인'), findsNothing);
+      expect(find.byKey(const ValueKey('recent-login-outline')), findsNothing);
     });
 
     testWidgets('서버 호출이 실패하면 로그인을 유지한다', (tester) async {
@@ -272,6 +285,8 @@ void main() {
 
       expect(find.byType(MyPage), findsOneWidget);
       expect(find.text('연결 실패'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('lastLoginMethod'), 'email');
       expect(setup.storage.refresh, 'r');
     });
   });

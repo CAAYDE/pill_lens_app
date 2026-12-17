@@ -104,6 +104,21 @@ class LastLoginBadge extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         child,
+        Positioned.fill(
+          left: -4,
+          top: -4,
+          right: -4,
+          bottom: -4,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: const ValueKey('recent-login-outline'),
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.primary, width: 2),
+                borderRadius: BorderRadius.circular(AppRadius.xl + 4),
+              ),
+            ),
+          ),
+        ),
         Positioned(
           top: -14,
           right: AppSpacing.s12,
