@@ -108,7 +108,7 @@ class _BodyState extends State<_Body> {
                 ),
               ],
             ),
-          // 저장 안내 문구는 #40에서 뺐다. 병용금기, 같은 성분 확인 상태(없음, 실패, 빠진 약 안내)는 늘 보인다.
+          // 저장 안내 문구는 #40에서 뺐다. 병용금기, 같은 성분 확인 상태(없음, 실패, 대조 못 한 약)는 늘 보인다. 확인 범위와 출처는 약 목록 아래에 있다.
           Container(
             padding: const EdgeInsets.all(AppSpacing.s16),
             decoration: BoxDecoration(
@@ -120,6 +120,7 @@ class _BodyState extends State<_Body> {
           ),
           for (final (index, drug) in record.drugs.indexed)
             _DrugCard(recordId: record.id, number: index + 1, item: drug),
+          RecordWarningNotes(recordId: record.id),
         ],
       ),
     );

@@ -15,6 +15,7 @@ import 'package:pilllens/features/records/domain/medication_record.dart';
 import 'package:pilllens/features/records/presentation/record_detail_page.dart';
 import 'package:pilllens/features/records/presentation/record_period.dart';
 import 'package:pilllens/features/records/presentation/record_providers.dart';
+import 'package:pilllens/features/records/presentation/record_warnings.dart';
 import 'package:pilllens/features/records/presentation/records_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -452,6 +453,13 @@ void main() {
       expect(find.text('이름 없는 약'), findsOneWidget);
       expect(find.text('다른 촬영 기록에 있는 약'), findsOneWidget);
       expect(find.textContaining('확인되지 않아요'), findsOneWidget);
+      // 확인 범위와 출처는 약 목록 아래에 있다(12/17). 위에 있으면 약이 밀려 안 보인다.
+      expect(
+        tester.getTopLeft(find.byType(RecordWarningNotes)).dy,
+        greaterThan(
+          tester.getBottomLeft(find.byType(RecordDrugWarnings).last).dy,
+        ),
+      );
     });
 
     testWidgets('성분이 같은 약은 병용금기와 다른 칩으로 보인다 (#111)', (tester) async {
