@@ -55,10 +55,21 @@ void main() {
 
     final id = await repository.saveRecord(
       takenAt: DateTime(2026, 12, 3, 10, 59, 7, 123),
-      drugs: const [
-        (itemSeq: '202106092', method: ConfirmMethod.identified),
-        (itemSeq: '200003092', method: ConfirmMethod.selected),
-      ],
+      input: const (
+        identifyId: null,
+        drugs: [
+          (
+            itemSeq: '202106092',
+            method: ConfirmMethod.identified,
+            pillIndex: null,
+          ),
+          (
+            itemSeq: '200003092',
+            method: ConfirmMethod.selected,
+            pillIndex: null,
+          ),
+        ],
+      ),
     );
 
     expect(id, '15');
@@ -72,6 +83,30 @@ void main() {
         {'itemSeq': '202106092', 'method': 'IDENTIFIED'},
         {'itemSeq': '200003092', 'method': 'SELECTED'},
       ],
+    });
+  });
+
+  test('식별 ID가 있으면 알약 번호와 같이 보내고, 번호를 모르는 약은 번호만 뺀다 (#112)', () async {
+    final (repository, adapter) = _repository((_) => _ok({'id': 16}));
+
+    await repository.saveRecord(
+      takenAt: DateTime(2026, 12, 17, 9),
+      input: const (
+        identifyId: 'id-1',
+        drugs: [
+          (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: 0),
+          (itemSeq: '2', method: ConfirmMethod.selected, pillIndex: null),
+        ],
+      ),
+    );
+
+    expect(adapter.requests.single.data, {
+      'takenAt': '2026-12-17T09:00:00',
+      'drugs': [
+        {'itemSeq': '1', 'method': 'IDENTIFIED', 'pillIndex': 0},
+        {'itemSeq': '2', 'method': 'SELECTED'},
+      ],
+      'identifyId': 'id-1',
     });
   });
 
@@ -147,7 +182,12 @@ void main() {
     await expectLater(
       repository.saveRecord(
         takenAt: DateTime(2026, 12, 3),
-        drugs: const [(itemSeq: '1', method: ConfirmMethod.identified)],
+        input: const (
+          identifyId: null,
+          drugs: [
+            (itemSeq: '1', method: ConfirmMethod.identified, pillIndex: null),
+          ],
+        ),
       ),
       throwsA(
         isA<ApiException>()
@@ -173,62 +213,87 @@ void main() {
     expect([for (final r in records) r.title], ['아침 약', null, null]);
   });
 
-  group('상세의 병용금기 (#108)', () {
-    Map<String, Object?> detail(List<Map<String, Object?>> drugs) => {
+  group('상세의 확인 결과 (#108, #111)', () {
+    Map<String, Object?> detail() => {
       'id': 15,
       'takenAt': '2026-12-05T15:25:00',
-      'drugs': drugs,
+      'drugs': [
+        {
+          'itemSeq': '1',
+          'combinationWarnings': [
+            {
+              'itemSeq': '200301285',
+              'itemName': '스포라녹스캡슐(이트라코나졸)',
+              'source': 'PRESCRIPTION',
+              'sourceId': 12,
+              'startDate': '2026-12-01',
+              'endDate': '2026-12-07',
+            },
+            // 카탈로그에서 빠진 약, 앱이 모르는 출처도 버리지 않는다.
+            {'itemSeq': '9', 'itemName': null, 'source': 'SOMETHING_NEW'},
+          ],
+          'duplicateWarnings': [
+            {'itemSeq': '3', 'itemName': '게보린정', 'source': 'SAME_RECORD'},
+          ],
+        },
+        {
+          'itemSeq': '2',
+          'combinationWarnings': <Object?>[],
+          'duplicateWarnings': <Object?>[],
+        },
+      ],
+      'uncheckedDrugs': [
+        {
+          'itemSeq': '7',
+          'itemName': '이트라코나졸정',
+          'prescriptionId': 30,
+          'combinationWith': ['1'],
+          'duplicateWith': <Object?>[],
+        },
+      ],
     };
 
-    test('GET /api/medication-records/{id}에서 약마다 상대 약과 출처를 읽는다', () async {
-      final (repository, adapter) = _repository(
-        (_) => _ok(
-          detail([
-            {
-              'itemSeq': '1',
-              'combinationWarnings': [
-                {
-                  'itemSeq': '200301285',
-                  'itemName': '스포라녹스캡슐(이트라코나졸)',
-                  'source': 'PRESCRIPTION',
-                  'sourceId': 12,
-                  'startDate': '2026-12-01',
-                  'endDate': '2026-12-07',
-                },
-                // 카탈로그에서 빠진 약, 앱이 모르는 출처도 버리지 않는다.
-                {'itemSeq': '9', 'itemName': null, 'source': 'SOMETHING_NEW'},
-              ],
-            },
-            {'itemSeq': '2', 'combinationWarnings': <Object?>[]},
-          ]),
-        ),
-      );
+    test(
+      'GET /api/medication-records/{id}에서 상대 약, 출처, 대조 못 한 약을 읽는다',
+      () async {
+        final (repository, adapter) = _repository((_) => _ok(detail()));
 
-      final warnings = await repository.fetchCombinationWarnings('15');
+        final warnings = await repository.fetchWarnings('15');
 
-      expect(adapter.requests.single.method, 'GET');
-      expect(adapter.requests.single.path, '/api/medication-records/15');
-      final [first, second] = warnings['1']!;
-      expect(first.itemSeq, '200301285');
-      expect(first.name, '스포라녹스캡슐(이트라코나졸)');
-      expect(first.source, WarningSource.prescription);
-      expect(second.name, isNull);
-      expect(second.source, WarningSource.unknown);
-      expect(warnings['2'], isEmpty);
-    });
+        expect(adapter.requests.single.method, 'GET');
+        expect(adapter.requests.single.path, '/api/medication-records/15');
+        final [first, second] = warnings.byDrug['1']!.combinations;
+        expect(first.itemSeq, '200301285');
+        expect(first.name, '스포라녹스캡슐(이트라코나졸)');
+        expect(first.source, WarningSource.prescription);
+        expect(second.name, isNull);
+        expect(second.source, WarningSource.unknown);
+        final duplicate = warnings.byDrug['1']!.duplicates.single;
+        expect(duplicate.name, '게보린정');
+        expect(duplicate.source, WarningSource.sameRecord);
+        expect(warnings.byDrug['2']!.combinations, isEmpty);
+        expect(warnings.byDrug['2']!.duplicates, isEmpty);
+        final unchecked = warnings.unchecked.single;
+        expect(unchecked.name, '이트라코나졸정');
+        expect(unchecked.combinationWith, ['1']);
+        expect(unchecked.duplicateWith, isEmpty);
+      },
+    );
 
-    test('combinationWarnings가 없는 응답은 「없음」이 아니라 실패다', () async {
+    for (final field in ['combinationWarnings', 'duplicateWarnings']) {
+      test('$field가 없는 응답은 「없음」이 아니라 실패다', () async {
+        final json = detail();
+        ((json['drugs']! as List).first as Map).remove(field);
+        final (repository, _) = _repository((_) => _ok(json));
+        await expectLater(repository.fetchWarnings('15'), throwsA(anything));
+      });
+    }
+
+    test('uncheckedDrugs가 없는 응답도 실패다', () async {
       final (repository, _) = _repository(
-        (_) => _ok(
-          detail([
-            {'itemSeq': '1'},
-          ]),
-        ),
+        (_) => _ok(detail()..remove('uncheckedDrugs')),
       );
-      await expectLater(
-        repository.fetchCombinationWarnings('15'),
-        throwsA(anything),
-      );
+      await expectLater(repository.fetchWarnings('15'), throwsA(anything));
     });
   });
 

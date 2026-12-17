@@ -20,7 +20,15 @@ enum ConfirmMethod {
 }
 
 /// 저장할 약 하나. 복용 기간과 복용 방법은 보내지 않아 서버가 처방에서 채운다(#101 전 임시 규칙).
-typedef RecordDrugInput = ({String itemSeq, ConfirmMethod method});
+/// [pillIndex]는 [RecordInput.identifyId] 사진 속 알약 번호. 그 사진의 알약이 아니면 null.
+typedef RecordDrugInput = ({
+  String itemSeq,
+  ConfirmMethod method,
+  int? pillIndex,
+});
+
+/// 저장할 기록의 약과, 그 사진을 식별한 ID(학습용, 서버 #112). 연결할 식별이 없으면 [identifyId]는 null.
+typedef RecordInput = ({String? identifyId, List<RecordDrugInput> drugs});
 
 /// 기록 안의 약 하나.
 class MedicationRecordDrug {
@@ -49,7 +57,7 @@ class MedicationRecordDrug {
   final CandidateDrug? drug;
 }
 
-/// 병용금기인 상대 약이 있는 곳(상세 응답 `combinationWarnings[].source`, 서버 #108).
+/// 병용금기이거나 성분이 같은 상대 약이 있는 곳(상세 응답 `source`, 서버 #108, #111).
 enum WarningSource {
   /// 같은 기록에 같이 찍힌 약.
   sameRecord('SAME_RECORD'),
@@ -71,19 +79,60 @@ enum WarningSource {
       values.firstWhere((value) => value.wire == wire, orElse: () => unknown);
 }
 
-/// 기록의 약과 병용금기로 등록된 상대 약 하나.
-class CombinationWarning {
-  const CombinationWarning({
-    required this.itemSeq,
-    required this.source,
-    this.name,
-  });
+/// 기록의 약과 병용금기로 등록됐거나 성분이 같은 상대 약 하나.
+class RelatedDrug {
+  const RelatedDrug({required this.itemSeq, required this.source, this.name});
 
   final String itemSeq;
   final WarningSource source;
 
   /// 카탈로그에서 빠진 약이면 null.
   final String? name;
+}
+
+/// 기록의 약 하나에 걸린 상대 약.
+class DrugWarnings {
+  const DrugWarnings({
+    this.combinations = const [],
+    this.duplicates = const [],
+  });
+
+  /// 병용금기로 등록된 약(서버 #108).
+  final List<RelatedDrug> combinations;
+
+  /// 성분이 하나라도 같은 다른 약(서버 #111, #115). 같은 약을 다시 기록한 것은 오지 않는다.
+  final List<RelatedDrug> duplicates;
+}
+
+/// 복용 기간을 몰라 대조하지 못한 처방 약(서버 #111). 이 기록의 약과 관계있는 것만 온다.
+/// 기간이 겹치는지 모르므로 경고가 아니라 「확인하지 못한 약」이다.
+class UncheckedDrug {
+  const UncheckedDrug({
+    required this.itemSeq,
+    this.name,
+    this.combinationWith = const [],
+    this.duplicateWith = const [],
+  });
+
+  final String itemSeq;
+
+  /// 카탈로그에서 빠진 약이면 null.
+  final String? name;
+
+  /// 병용금기로 등록된 이 기록의 약(itemSeq).
+  final List<String> combinationWith;
+
+  /// 성분이 같은 이 기록의 약(itemSeq).
+  final List<String> duplicateWith;
+}
+
+/// 기록 상세의 확인 결과.
+class RecordWarnings {
+  const RecordWarnings({this.byDrug = const {}, this.unchecked = const []});
+
+  /// 기록의 약(itemSeq)마다 걸린 상대 약.
+  final Map<String, DrugWarnings> byDrug;
+  final List<UncheckedDrug> unchecked;
 }
 
 /// 복용 기록 한 건(저장 한 번).

@@ -48,27 +48,43 @@ IdentifyResult identifyResultFromJson(Map<String, dynamic> json) =>
       imageHeight: (json['imageHeight'] as num).toInt(),
       pills: [
         for (final item in json['pills'] as List<dynamic>? ?? const [])
-          _pillFromJson(item as Map<String, dynamic>),
+          _pillFromJson(
+            item as Map<String, dynamic>,
+            identifyId: json['identifyId'] as String?,
+          ),
       ]..sort((a, b) => a.index.compareTo(b.index)),
     );
 
-DetectedPill _pillFromJson(Map<String, dynamic> json) {
+DetectedPill _pillFromJson(
+  Map<String, dynamic> json, {
+  required String? identifyId,
+}) {
   final box = json['box'] as Map<String, dynamic>;
+  final index = (json['index'] as num).toInt();
+  final verdict = IdentifyVerdict.fromWire(json['result'] as String?);
+  final drugs = [
+    for (final item in json['candidates'] as List<dynamic>? ?? const [])
+      switch ((item as Map<String, dynamic>)['drug']) {
+        final Map<String, dynamic> drug => candidateDrugFromJson(drug),
+        _ => null,
+      },
+  ];
   return DetectedPill(
-    index: (json['index'] as num).toInt(),
+    index: index,
     box: PillBox(
       x1: (box['x1'] as num).toDouble(),
       y1: (box['y1'] as num).toDouble(),
       x2: (box['x2'] as num).toDouble(),
       y2: (box['y2'] as num).toDouble(),
     ),
-    verdict: IdentifyVerdict.fromWire(json['result'] as String?),
-    candidates: [
-      for (final item in json['candidates'] as List<dynamic>? ?? const [])
-        if ((item as Map<String, dynamic>)['drug']
-            case final Map<String, dynamic> drug)
-          candidateDrugFromJson(drug),
-    ],
+    verdict: verdict,
+    // 확정은 첫 번째 후보다. 그 약이 카탈로그에 없어 이름을 모르면(drug null) 뒤 후보를 확정처럼
+    // 올리지 않고 모르는 약으로 둔다(안전 규칙 1).
+    candidates:
+        verdict == IdentifyVerdict.identified && drugs.firstOrNull == null
+        ? const []
+        : [...drugs.nonNulls],
+    source: identifyId == null ? null : (identifyId: identifyId, index: index),
   );
 }
 

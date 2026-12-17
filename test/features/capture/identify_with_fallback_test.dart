@@ -23,11 +23,13 @@ DetectedPill _pill(
   IdentifyVerdict verdict, {
   double x = 0,
   List<CandidateDrug> candidates = const [],
+  String? identifyId,
 }) => DetectedPill(
   index: index,
   box: PillBox(x1: x, y1: 0, x2: x + 50, y2: 30),
   verdict: verdict,
   candidates: candidates,
+  source: identifyId == null ? null : (identifyId: identifyId, index: index),
 );
 
 IdentifyResult _result(List<DetectedPill> pills) =>
@@ -102,6 +104,43 @@ void main() {
     expect(result.pills[0].identifiedDrug?.itemSeq, '199102825');
     expect(result.pills[1].identifiedDrug?.itemSeq, '202106092');
     expect(result.pills[2].status, PillStatus.candidates);
+  });
+
+  test('학습용 식별 ID와 번호는 판정이 나온 식별 것을 쓴다 (#112)', () async {
+    final repo = _Repo([
+      _result([
+        _pill(
+          0,
+          IdentifyVerdict.identified,
+          candidates: [_other],
+          identifyId: 'first',
+        ),
+        _pill(1, IdentifyVerdict.notInPrescription, x: 60, identifyId: 'first'),
+      ]),
+      _result([
+        _pill(
+          0,
+          IdentifyVerdict.identified,
+          x: 60,
+          candidates: [_tylenol],
+          identifyId: 'second',
+        ),
+        _pill(
+          1,
+          IdentifyVerdict.identified,
+          candidates: [_other],
+          identifyId: 'second',
+        ),
+      ]),
+    ]);
+    final result = await identifyWithFallback(
+      repo,
+      _photo,
+      candidates: ['199102825'],
+    );
+    expect(result.pills[0].source, (identifyId: 'first', index: 0));
+    expect(result.pills[1].index, 1);
+    expect(result.pills[1].source, (identifyId: 'second', index: 0));
   });
 
   test('처방을 안 보냈으면 다시 묻지 않는다', () async {

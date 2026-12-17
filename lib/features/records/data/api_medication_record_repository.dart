@@ -3,7 +3,8 @@ import '../../capture/data/api_identify_repository.dart';
 import '../domain/medication_record.dart';
 import '../domain/medication_record_repository.dart';
 
-/// 복용 기록 저장, 목록, 상세(병용금기), 제목 수정, 삭제 API(🔒, 백엔드 #102, #103, #105, #108).
+/// 복용 기록 저장, 목록, 상세(병용금기, 같은 성분), 제목 수정, 삭제 API
+/// (🔒, 백엔드 #102, #103, #105, #108, #111, #112).
 class ApiMedicationRecordRepository implements MedicationRecordRepository {
   ApiMedicationRecordRepository(this._client);
 
@@ -20,35 +21,30 @@ class ApiMedicationRecordRepository implements MedicationRecordRepository {
     ],
   );
 
-  // 나머지 값은 목록과 같아서 병용금기만 읽는다.
+  // 나머지 값은 목록과 같아서 확인 결과만 읽는다.
   @override
-  Future<Map<String, List<CombinationWarning>>> fetchCombinationWarnings(
-    String id,
-  ) => _client.get(
+  Future<RecordWarnings> fetchWarnings(String id) => _client.get(
     '$_path/${Uri.encodeComponent(id)}',
-    decode: (data) => {
-      for (final drug
-          in (data! as Map<String, dynamic>)['drugs'] as List<dynamic>)
-        // 필드가 없으면 빈 목록으로 채우지 않고 실패시킨다. 확인 못 한 것이 「없음」으로 보이면 안 된다.
-        (drug as Map<String, dynamic>)['itemSeq'] as String: [
-          for (final item in drug['combinationWarnings'] as List<dynamic>)
-            _warningFromJson(item as Map<String, dynamic>),
-        ],
-    },
+    decode: (data) => _warningsFromJson(data! as Map<String, dynamic>),
   );
 
   @override
   Future<String> saveRecord({
     required DateTime takenAt,
-    required List<RecordDrugInput> drugs,
+    required RecordInput input,
   }) => _client.post(
     _path,
     body: {
       'takenAt': localDateTimeWire(takenAt),
       'drugs': [
-        for (final drug in drugs)
-          {'itemSeq': drug.itemSeq, 'method': drug.method.wire},
+        for (final drug in input.drugs)
+          {
+            'itemSeq': drug.itemSeq,
+            'method': drug.method.wire,
+            'pillIndex': ?drug.pillIndex,
+          },
       ],
+      'identifyId': ?input.identifyId,
     },
     decode: (data) => '${(data! as Map<String, dynamic>)['id']}',
   );
@@ -96,12 +92,37 @@ MedicationRecordDrug _drugFromJson(Map<String, dynamic> json) =>
       },
     );
 
-CombinationWarning _warningFromJson(Map<String, dynamic> json) =>
-    CombinationWarning(
-      itemSeq: json['itemSeq'] as String,
-      name: json['itemName'] as String?,
-      source: WarningSource.fromWire(json['source'] as String?),
-    );
+// 목록 필드가 없으면 빈 목록으로 채우지 않고 실패시킨다. 확인 못 한 것이 「없음」으로 보이면 안 된다.
+RecordWarnings _warningsFromJson(Map<String, dynamic> json) => RecordWarnings(
+  byDrug: {
+    for (final drug
+        in (json['drugs'] as List<dynamic>).cast<Map<String, dynamic>>())
+      drug['itemSeq'] as String: DrugWarnings(
+        combinations: _relatedFromJson(drug['combinationWarnings']),
+        duplicates: _relatedFromJson(drug['duplicateWarnings']),
+      ),
+  },
+  unchecked: [
+    for (final item
+        in (json['uncheckedDrugs'] as List<dynamic>)
+            .cast<Map<String, dynamic>>())
+      UncheckedDrug(
+        itemSeq: item['itemSeq'] as String,
+        name: item['itemName'] as String?,
+        combinationWith: (item['combinationWith'] as List<dynamic>).cast(),
+        duplicateWith: (item['duplicateWith'] as List<dynamic>).cast(),
+      ),
+  ],
+);
+
+List<RelatedDrug> _relatedFromJson(Object? json) => [
+  for (final item in (json! as List<dynamic>).cast<Map<String, dynamic>>())
+    RelatedDrug(
+      itemSeq: item['itemSeq'] as String,
+      name: item['itemName'] as String?,
+      source: WarningSource.fromWire(item['source'] as String?),
+    ),
+];
 
 /// 서버 LocalDateTime 형식(한국 시간, 초까지) 「2026-12-03T10:59:00」.
 String localDateTimeWire(DateTime time) {

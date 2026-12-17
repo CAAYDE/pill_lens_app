@@ -66,12 +66,12 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   int _nextId = 100;
 
   int fetchCount = 0;
-  final saved = <({DateTime takenAt, List<RecordDrugInput> drugs})>[];
+  final saved = <({DateTime takenAt, RecordInput input})>[];
   final renamed = <(String, String?)>[];
   final deleted = <String>[];
 
-  /// 기록의 약(itemSeq)마다 병용금기 상대 약(상세 API).
-  Map<String, List<CombinationWarning>> warnings = const {};
+  /// 기록 상세의 병용금기, 같은 성분 확인 결과(상세 API).
+  RecordWarnings warnings = const RecordWarnings();
   ApiException? warningsError;
   int warningsFetchCount = 0;
 
@@ -89,9 +89,7 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   }
 
   @override
-  Future<Map<String, List<CombinationWarning>>> fetchCombinationWarnings(
-    String id,
-  ) async {
+  Future<RecordWarnings> fetchWarnings(String id) async {
     warningsFetchCount++;
     if (warningsError != null) throw warningsError!;
     return warnings;
@@ -100,10 +98,10 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
   @override
   Future<String> saveRecord({
     required DateTime takenAt,
-    required List<RecordDrugInput> drugs,
+    required RecordInput input,
   }) async {
     if (saveError != null) throw saveError!;
-    saved.add((takenAt: takenAt, drugs: drugs));
+    saved.add((takenAt: takenAt, input: input));
     final id = '${_nextId++}';
     _items.insert(
       0,
@@ -111,7 +109,7 @@ class MemoryMedicationRecordRepository implements MedicationRecordRepository {
         id: id,
         takenAt: takenAt,
         drugs: [
-          for (final drug in drugs)
+          for (final drug in input.drugs)
             MedicationRecordDrug(
               itemSeq: drug.itemSeq,
               method: drug.method,

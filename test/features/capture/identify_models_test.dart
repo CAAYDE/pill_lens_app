@@ -46,6 +46,22 @@ void main() {
     expect(result.pills.first.candidates.single.printLine, '각인 AB');
   });
 
+  test('identifyId를 알약마다 번호와 함께 두고, 없으면 비운다 (#112)', () {
+    IdentifyResult parse(Map<String, dynamic> extra) => identifyResultFromJson({
+      ...extra,
+      'imageWidth': 1,
+      'imageHeight': 1,
+      'pills': [_pill(0, 'RETAKE'), _pill(1, 'RETAKE')],
+    });
+
+    expect(parse({'identifyId': 'id-1'}).pills.last.source, (
+      identifyId: 'id-1',
+      index: 1,
+    ));
+    expect(parse({'identifyId': null}).pills.last.source, isNull);
+    expect(parse({}).pills.last.source, isNull);
+  });
+
   test('확정은 후보가 있을 때만, 모르는 판정 값은 다시 찍기로', () {
     DetectedPill parse(Map<String, dynamic> json) => identifyResultFromJson({
       'imageWidth': 1,
@@ -59,6 +75,11 @@ void main() {
     );
     // 카탈로그에 없는 후보(drug null)만 있으면 이름을 모르니 모르는 약.
     expect(parse(_pill(0, 'IDENTIFIED', [null])).status, PillStatus.unknown);
+    // 확정된 첫 약의 이름을 모르면 뒤 후보를 확정처럼 올리지 않는다.
+    expect(
+      parse(_pill(0, 'IDENTIFIED', [null, _drug('2')])).status,
+      PillStatus.unknown,
+    );
     expect(
       parse(_pill(0, 'MULTI_CANDIDATE', [_drug('1'), _drug('2')])).status,
       PillStatus.candidates,
