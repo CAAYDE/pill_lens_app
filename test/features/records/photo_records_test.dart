@@ -472,7 +472,7 @@ void main() {
       await _pumpRecords(tester, records);
       await _tap(tester, find.text('상세보기'));
 
-      expect(find.text('약 1개에 성분이 같은 다른 약이 있어요.'), findsOneWidget);
+      expect(find.text('약 1개에 같은 성분으로 등록된 다른 약이 있어요.'), findsOneWidget);
       expect(find.text('병용금기로 등록된 조합은 없어요.'), findsOneWidget);
       expect(find.text('같은 성분'), findsOneWidget);
       expect(find.text('[같은 성분 약]'), findsOneWidget);
@@ -509,7 +509,7 @@ void main() {
       expect(find.text('성분이 같은 이 기록의 약: [제품명 D]'), findsOneWidget);
       expect(find.text('확인한 약 중에는 병용금기로 등록된 조합이 없어요.'), findsOneWidget);
       expect(find.text('병용금기로 등록된 조합은 없어요.'), findsNothing);
-      expect(find.text('성분이 같은 다른 약은 없어요.'), findsNothing);
+      expect(find.text('확인한 약 중에는 같은 성분으로 등록된 다른 약이 없어요.'), findsOneWidget);
       // 겹치는지 모르므로 약 카드에 걸린 것처럼 칩을 붙이지 않는다.
       expect(find.text('병용금기'), findsNothing);
       expect(find.text('같은 성분'), findsNothing);
@@ -523,7 +523,8 @@ void main() {
       await _tap(tester, find.text('상세보기'));
 
       expect(find.text('병용금기로 등록된 조합은 없어요.'), findsOneWidget);
-      expect(find.text('성분이 같은 다른 약은 없어요.'), findsOneWidget);
+      expect(find.text('같은 성분으로 등록된 다른 약은 없어요.'), findsOneWidget);
+      expect(find.textContaining('원료 형태가 다르게'), findsOneWidget);
       expect(find.textContaining('확인하지 못한 처방 약'), findsNothing);
       expect(find.textContaining('모르는 약'), findsOneWidget);
       expect(find.textContaining('확인되지 않아요'), findsOneWidget);

@@ -55,6 +55,8 @@ class RecordWarningSummary extends ConsumerWidget {
             _UncheckedDrugs(record: record, drugs: value.unchecked),
           Text('이 기록의 약끼리, 그리고 복용 기간이 겹치는 다른 기록과 처방의 약을 확인했어요.', style: muted),
           Text('모르는 약, 품목 정보가 없는 처방 약, 자료에 성분이 없는 약은 확인되지 않아요.', style: muted),
+          // 서버는 식약처 성분코드로 비교한다. 과립처럼 원료 형태가 다르면 코드가 따로다(서버 #115).
+          Text('같은 성분이라도 원료 형태가 다르게 등록된 약은 빠질 수 있어요.', style: muted),
           Text('$combinationSource, 식약처 의약품 성분 정보', style: muted),
         ],
         _ => [
@@ -87,10 +89,10 @@ class RecordWarningSummary extends ConsumerWidget {
     final count = warnings.byDrug.values
         .where((drug) => drug.duplicates.isNotEmpty)
         .length;
-    if (count > 0) return '약 $count개에 성분이 같은 다른 약이 있어요.';
+    if (count > 0) return '약 $count개에 같은 성분으로 등록된 다른 약이 있어요.';
     return warnings.unchecked.any((drug) => drug.duplicateWith.isNotEmpty)
-        ? '확인한 약 중에는 성분이 같은 다른 약이 없어요.'
-        : '성분이 같은 다른 약은 없어요.';
+        ? '확인한 약 중에는 같은 성분으로 등록된 다른 약이 없어요.'
+        : '같은 성분으로 등록된 다른 약은 없어요.';
   }
 }
 
