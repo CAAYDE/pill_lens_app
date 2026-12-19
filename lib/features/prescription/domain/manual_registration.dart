@@ -149,11 +149,6 @@ PrescriptionAddResult mergeManualEntries(
     skipped: skipped,
     added: first == null || added.isEmpty
         ? null
-        : Prescription(
-            id: first.id,
-            source: first.source,
-            date: first.date,
-            drugs: added,
-          ),
+        : first.withDrugs(added),
   );
 }

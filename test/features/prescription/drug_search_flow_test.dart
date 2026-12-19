@@ -12,6 +12,7 @@ import 'package:pilllens/features/catalog/domain/catalog_models.dart';
 import 'package:pilllens/features/catalog/domain/catalog_repository.dart';
 import 'package:pilllens/features/catalog/presentation/catalog_providers.dart';
 import 'package:pilllens/features/home/presentation/home_page.dart';
+import 'package:pilllens/features/prescription/data/prescription_json.dart';
 import 'package:pilllens/features/prescription/domain/manual_registration.dart';
 import 'package:pilllens/features/prescription/domain/prescription_models.dart';
 import 'package:pilllens/features/prescription/presentation/easy_auth/easy_auth_flow.dart';
@@ -495,6 +496,28 @@ void main() {
       ]) {
         expect(SaleStatus.fromWire(wire).tagLabel, label, reason: wire);
       }
+    });
+
+    test('촬영 후 확인한 처방일을 저장 요청에 담고 등록일보다 우선해 읽는다', () {
+      final date = DateTime(2025, 2, 3);
+      final result = mergeManualEntries([
+        Prescription(
+          id: 'photo-1',
+          source: PrescriptionSource.photo,
+          date: date,
+          dispensed: true,
+          drugs: const [PrescribedDrug(name: '테스트약')],
+        ),
+      ], source: PrescriptionSource.photo);
+      final request = prescriptionSaveJson(result.added!);
+      expect(request['dispensedDate'], '2025-02-03');
+      final saved = savedPrescriptionFromJson({
+        ...request,
+        'id': 1,
+        'registeredAt': '2026-12-17T12:00:00',
+      });
+      expect(saved.date, date);
+      expect(saved.hasPrescribedDate, isTrue);
     });
 
     test('직접 입력을 모을 때 같은 품목기준코드는 한 번만, 코드가 없는 약은 그대로 넣는다', () {

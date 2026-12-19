@@ -84,6 +84,7 @@ class SessionController extends Notifier<SessionStatus> {
   Future<void> withdraw() async {
     await ref.read(authRepositoryProvider).withdraw();
     final provider = SocialProvider.fromLoginMethod(_prefs.lastLoginMethod);
+    await _prefs.clearLastLoginMethod();
     if (provider != null) {
       await ref.read(socialSignInClientProvider).unlink(provider);
     }

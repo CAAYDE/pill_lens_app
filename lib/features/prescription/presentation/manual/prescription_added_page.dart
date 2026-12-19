@@ -39,6 +39,9 @@ class PrescriptionAddedPage extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodySmall?.copyWith(color: AppColors.textSecondary);
     final added = result.addedDrugs;
+    final prescribedDate = result.added?.hasPrescribedDate == true
+        ? result.added?.date
+        : null;
     final skipped = result.skipped;
     return PopScope(
       // 등록은 끝났으니 뒤로 가서 같은 약을 다시 등록하지 않게 홈으로만 나간다.
@@ -78,8 +81,10 @@ class PrescriptionAddedPage extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.s8),
                 Text(
-                  '${formatKoreanDate(result.registeredAt)} '
-                  '${result.source.label}으로 등록',
+                  prescribedDate != null
+                      ? '${formatKoreanDate(prescribedDate)} 처방 · ${result.source.label}'
+                      : '${formatKoreanDate(result.registeredAt)} '
+                            '${result.source.label}으로 등록',
                   style: muted,
                 ),
                 const SizedBox(height: AppSpacing.s24),
